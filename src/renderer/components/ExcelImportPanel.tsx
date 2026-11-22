@@ -1,3 +1,4 @@
+import { useState } from 'react'
 import type {
   ColumnMapping,
   ExcelHeaderColumn,
@@ -13,6 +14,8 @@ interface ExcelImportPanelProps {
   overrideDate: string
   disabled: boolean
   onPickFile: () => void
+  onDropFile: (filePath: string) => void
+  onDropError: (message: string) => void
   onDownloadTemplate: () => void
   onSheetChange: (sheetName: string) => void
   onMappingChange: (key: PaymentColumnKey, colIndex: number | undefined) => void
@@ -36,19 +39,70 @@ export function ExcelImportPanel({
   overrideDate,
   disabled,
   onPickFile,
+  onDropFile,
+  onDropError,
   onDownloadTemplate,
   onSheetChange,
   onMappingChange,
   onOverrideDateChange,
   onApplyOptions
 }: ExcelImportPanelProps): React.JSX.Element {
+  const [dragging, setDragging] = useState(false)
+
+  const handleDragOver = (e: React.DragEvent<HTMLElement>): void => {
+    e.preventDefault()
+    if (!disabled && !dragging) setDragging(true)
+  }
+
+  const handleDragLeave = (e: React.DragEvent<HTMLElement>): void => {
+    e.preventDefault()
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+      setDragging(false)
+    }
+  }
+
+  const handleDrop = (e: React.DragEvent<HTMLElement>): void => {
+    e.preventDefault()
+    setDragging(false)
+    if (disabled) return
+
+    const file = e.dataTransfer.files?.[0]
+    if (!file) return
+
+    if (!file.name.toLowerCase().endsWith('.xlsx')) {
+      onDropError(`รองรับเฉพาะไฟล์ .xlsx เท่านั้น (ไฟล์ที่วางคือ "${file.name}")`)
+      return
+    }
+
+    const droppedPath = window.api.excel.getPathForFile(file)
+    if (!droppedPath) {
+      onDropError('ไม่สามารถอ่านตำแหน่งไฟล์ได้ กรุณาใช้ปุ่ม "เลือกไฟล์ .xlsx"')
+      return
+    }
+
+    onDropFile(droppedPath)
+  }
+
   return (
-    <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+    <section
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className={`rounded-lg border p-4 shadow-sm transition ${
+        dragging
+          ? 'border-2 border-dashed border-blue-500 bg-blue-50/70'
+          : 'border-slate-200 bg-white'
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-sm font-bold text-slate-800">1. นำเข้าข้อมูลจากไฟล์ Excel (.xlsx)</h2>
           <p className="text-xs text-slate-500">
-            {filePath ? `ไฟล์ที่เลือก: ${filePath}` : 'ยังไม่ได้เลือกไฟล์ .xlsx'}
+            {dragging
+              ? 'ปล่อยไฟล์ .xlsx ที่นี่เพื่อนำเข้าข้อมูล...'
+              : filePath
+                ? `ไฟล์ที่เลือก: ${filePath}`
+                : 'ลากไฟล์ .xlsx มาวางที่นี่ หรือกดปุ่ม "เลือกไฟล์ .xlsx"'}
           </p>
         </div>
 

@@ -316,6 +316,7 @@ export interface CojApi {
     reset(): Promise<CimsSelectors>
   }
   excel: {
+    getPathForFile(file: File): string
     pickFile(): Promise<ExcelDialogResult>
     inspect(filePath: string, sheetName?: string): Promise<ExcelInspectResult>
     parse(filePath: string, options?: ExcelParseOptions): Promise<ExcelParseResult>

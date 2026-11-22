@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron'
+import { contextBridge, ipcRenderer, webUtils, type IpcRendererEvent } from 'electron'
 import {
   IPC_CHANNELS,
   type AppSettings,
@@ -35,6 +35,7 @@ const api: CojApi = {
     reset: () => ipcRenderer.invoke(IPC_CHANNELS.resetSelectors)
   },
   excel: {
+    getPathForFile: (file: File) => webUtils.getPathForFile(file),
     pickFile: () => ipcRenderer.invoke(IPC_CHANNELS.excelPickFile),
     inspect: (filePath: string, sheetName?: string) =>
       ipcRenderer.invoke(IPC_CHANNELS.excelInspect, filePath, sheetName),

@@ -114,19 +114,28 @@ export default function App(): React.JSX.Element {
     []
   )
 
+  const loadExcelFile = async (targetPath: string): Promise<void> => {
+    setBanner(null)
+    try {
+      const info = await window.api.excel.inspect(targetPath)
+      setFilePath(targetPath)
+      setSheetNames(info.sheetNames)
+      await parseFile(targetPath, {
+        sheetName: info.selectedSheet,
+        columnMapping: info.detectedMapping,
+        overrideDate: overrideDate.trim() || undefined
+      })
+    } catch (err) {
+      setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) })
+    }
+  }
+
   const handlePickFile = async (): Promise<void> => {
     setBanner(null)
     try {
       const picked = await window.api.excel.pickFile()
       if (picked.canceled || !picked.filePath) return
-      const info = await window.api.excel.inspect(picked.filePath)
-      setFilePath(picked.filePath)
-      setSheetNames(info.sheetNames)
-      await parseFile(picked.filePath, {
-        sheetName: info.selectedSheet,
-        columnMapping: info.detectedMapping,
-        overrideDate: overrideDate.trim() || undefined
-      })
+      await loadExcelFile(picked.filePath)
     } catch (err) {
       setBanner({ type: 'error', text: err instanceof Error ? err.message : String(err) })
     }
@@ -332,6 +341,8 @@ export default function App(): React.JSX.Element {
           overrideDate={overrideDate}
           disabled={isRunningOrPaused}
           onPickFile={() => void handlePickFile()}
+          onDropFile={(droppedPath) => void loadExcelFile(droppedPath)}
+          onDropError={(msg) => setBanner({ type: 'error', text: msg })}
           onDownloadTemplate={() => void handleDownloadTemplate()}
           onSheetChange={(s) => void handleSheetChange(s)}
           onMappingChange={(k, v) => void handleMappingChange(k, v)}
