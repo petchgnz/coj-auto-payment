@@ -1,6 +1,31 @@
-templates/
-sources/
-docs/
+# Local-only project materials (root level only)
+/sources/
+/docs/
+/AGENTS.md
 
-AGENTS.md
+# Dependencies
+node_modules/
 
+# Build outputs
+out/
+release/
+dist/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment / secrets
+.env
+.env.*
+
+# Test & tooling caches
+coverage/
+.vite/
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
