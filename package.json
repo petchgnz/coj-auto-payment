@@ -11,6 +11,7 @@
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit",
     "test": "vitest run --passWithNoTests",
+    "mock:cims": "node --experimental-strip-types mock-cims/cli.mjs",
     "package:dir": "electron-vite build && electron-builder --dir",
     "package:win": "electron-vite build && electron-builder --win"
   },
