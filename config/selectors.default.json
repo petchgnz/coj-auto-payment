@@ -1,0 +1,40 @@
+{
+  "version": 1,
+  "common": {
+    "loadingIndicator": "#loading_data",
+    "serverModal": "#server_modal",
+    "serverModalMessage": "#server_modal_message",
+    "serverModalOkButton": "#server_modal_ok"
+  },
+  "paymentPage": {
+    "urlPattern": "ffn0620.php",
+    "moneyTypeSelect": "#money_type",
+    "refPrefixSelect": "#ref_prefix",
+    "refNoInput": "#ref_no",
+    "refYearInput": "#ref_year",
+    "transactionDateInput": "#trans_date",
+    "reportRefNoInput": "#report_ref_no",
+    "reportRefYearInput": "#report_ref_year",
+    "reportSearchButton": "#btn_report_search",
+    "resultTableRows": "#payment_items tbody tr.item-row",
+    "saveButton": "#btn_save",
+    "payeeButton": "#btn_payee",
+    "addButton": "#btn_add",
+    "payeeTableRows": "#payee_items tbody tr.payee-row"
+  },
+  "payeePage": {
+    "urlPattern": "ffn0421.php",
+    "payeeNameInput": "#payee_name",
+    "payeeNameCheckbox": "#chk_receipt_name",
+    "receiptNameInput": "#receipt_name",
+    "paymentMethodSelect": "#pay_method",
+    "bankAccountInput": "#bank_account",
+    "bankCodeInput": "#bank_code",
+    "branchInput": "#bank_branch",
+    "paymentDateInput": "#pay_date",
+    "amountInput": "#rcv_amt",
+    "saveButton": "#btn_save",
+    "closeButton": "#btn_close",
+    "resultTableRows": "#receipt_items tbody tr.receipt-row"
+  }
+}
