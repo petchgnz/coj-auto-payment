@@ -22,6 +22,7 @@ npm-debug.log*
 # Test & tooling caches
 coverage/
 .vite/
+xlsx-test/
 
 # OS / editor files
 .DS_Store
