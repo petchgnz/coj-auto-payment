@@ -1,7 +1,27 @@
-import { app, BrowserWindow, ipcMain, shell } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { join } from 'node:path'
-import { IPC_CHANNELS, type AppInfo, type AppSettings, type CimsSelectors } from '../shared/types'
+import {
+  IPC_CHANNELS,
+  type AppInfo,
+  type AppSettings,
+  type AutomationLogEntry,
+  type BrowserConnectionStatus,
+  type CimsSelectors,
+  type ExcelDialogResult,
+  type ExcelParseOptions,
+  type PaymentRow,
+  type RowRunStatus,
+  type RunnerState
+} from '../shared/types'
+import { AutomationRunner } from './services/automationRunner'
+import { BrowserService } from './services/browserService'
 import { ConfigService } from './services/configService'
+import {
+  exportResults,
+  generateTemplate,
+  inspectWorkbook,
+  parseWorkbook
+} from './services/excelService'
 
 /**
  * Root for bundled read-only resources (config/, templates/).
@@ -48,7 +68,19 @@ function createMainWindow(): BrowserWindow {
   return window
 }
 
-function registerIpcHandlers(configService: ConfigService): void {
+function broadcastToWindows(channel: string, payload: unknown): void {
+  for (const win of BrowserWindow.getAllWindows()) {
+    if (!win.isDestroyed()) {
+      win.webContents.send(channel, payload)
+    }
+  }
+}
+
+function registerIpcHandlers(
+  configService: ConfigService,
+  browserService: BrowserService,
+  automationRunner: AutomationRunner
+): void {
   ipcMain.handle(IPC_CHANNELS.ping, () => 'pong')
 
   ipcMain.handle(
@@ -73,7 +105,119 @@ function registerIpcHandlers(configService: ConfigService): void {
     configService.saveSelectors(selectors)
   )
   ipcMain.handle(IPC_CHANNELS.resetSelectors, () => configService.resetSelectors())
+
+  ipcMain.handle(IPC_CHANNELS.excelPickFile, async (): Promise<ExcelDialogResult> => {
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const options: Electron.OpenDialogOptions = {
+      title: 'เลือกไฟล์ Excel รายการสั่งจ่าย (.xlsx)',
+      filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }],
+      properties: ['openFile']
+    }
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) {
+      return { canceled: true }
+    }
+    return { canceled: false, filePath: result.filePaths[0] }
+  })
+
+  ipcMain.handle(IPC_CHANNELS.excelInspect, (_event, filePath: string, sheetName?: string) =>
+    inspectWorkbook(filePath, sheetName)
+  )
+
+  ipcMain.handle(
+    IPC_CHANNELS.excelParse,
+    (_event, filePath: string, options?: ExcelParseOptions) => parseWorkbook(filePath, options)
+  )
+
+  ipcMain.handle(IPC_CHANNELS.excelDownloadTemplate, async (): Promise<ExcelDialogResult> => {
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const options: Electron.SaveDialogOptions = {
+      title: 'บันทึกไฟล์ตัวอย่าง (.xlsx)',
+      defaultPath: 'payment-list-template.xlsx',
+      filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+    }
+    const result = win
+      ? await dialog.showSaveDialog(win, options)
+      : await dialog.showSaveDialog(options)
+    if (result.canceled || !result.filePath) {
+      return { canceled: true }
+    }
+    await generateTemplate(result.filePath)
+    return { canceled: false, filePath: result.filePath }
+  })
+
+  ipcMain.handle(
+    IPC_CHANNELS.excelExportResults,
+    async (_event, rows: PaymentRow[], results: RowRunStatus[]): Promise<ExcelDialogResult> => {
+      const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+      const options: Electron.SaveDialogOptions = {
+        title: 'ส่งออกรายงานผลการทำรายการ (.xlsx)',
+        defaultPath: 'payment-list-results.xlsx',
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const result = win
+        ? await dialog.showSaveDialog(win, options)
+        : await dialog.showSaveDialog(options)
+      if (result.canceled || !result.filePath) {
+        return { canceled: true }
+      }
+      await exportResults(rows, results, result.filePath)
+      return { canceled: false, filePath: result.filePath }
+    }
+  )
+
+  // -- Browser --------------------------------------------------------------
+  ipcMain.handle(IPC_CHANNELS.browserLaunch, async () => {
+    const settings = await configService.getSettings()
+    return browserService.launch(settings)
+  })
+  ipcMain.handle(IPC_CHANNELS.browserClose, () => browserService.close())
+  ipcMain.handle(IPC_CHANNELS.browserStatus, () => browserService.getStatus())
+
+  // -- Automation -----------------------------------------------------------
+  const getRunConfig = async () => {
+    const page = browserService.getActivePage()
+    if (!page) {
+      throw new Error('ยังไม่ได้เปิดหน้าต่าง Chrome กรุณากด "เปิด Chrome เพื่อ Login" ก่อนเริ่มทำงาน')
+    }
+    const [settings, selectors] = await Promise.all([
+      configService.getSettings(),
+      configService.getSelectors()
+    ])
+    return { page, settings, selectors }
+  }
+
+  ipcMain.handle(IPC_CHANNELS.automationStart, async (_event, rows: PaymentRow[]) => {
+    const config = await getRunConfig()
+    void automationRunner.start(rows, config)
+  })
+  ipcMain.handle(IPC_CHANNELS.automationPause, () => automationRunner.pause())
+  ipcMain.handle(IPC_CHANNELS.automationResume, () => automationRunner.resume())
+  ipcMain.handle(IPC_CHANNELS.automationStop, () => automationRunner.stop())
+  ipcMain.handle(IPC_CHANNELS.automationRetryFailed, async () => {
+    const config = await getRunConfig()
+    void automationRunner.retryFailed(config)
+  })
+  ipcMain.handle(IPC_CHANNELS.automationGetState, () => automationRunner.getState())
 }
+
+const browserService = new BrowserService()
+const automationRunner = new AutomationRunner()
+
+browserService.on('status-changed', (status: BrowserConnectionStatus) => {
+  broadcastToWindows(IPC_CHANNELS.browserStatusChanged, status)
+})
+automationRunner.on('row-update', (status: RowRunStatus) => {
+  broadcastToWindows(IPC_CHANNELS.automationRowUpdate, status)
+})
+automationRunner.on('state-changed', (state: RunnerState) => {
+  broadcastToWindows(IPC_CHANNELS.automationStateChanged, state)
+})
+automationRunner.on('log', (entry: AutomationLogEntry) => {
+  broadcastToWindows(IPC_CHANNELS.automationLog, entry)
+})
 
 app.whenReady().then(() => {
   const configService = new ConfigService({
@@ -81,12 +225,17 @@ app.whenReady().then(() => {
     userDataDir: app.getPath('userData')
   })
 
-  registerIpcHandlers(configService)
+  registerIpcHandlers(configService, browserService, automationRunner)
   createMainWindow()
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createMainWindow()
   })
+})
+
+app.on('before-quit', () => {
+  automationRunner.stop()
+  void browserService.close()
 })
 
 app.on('window-all-closed', () => {

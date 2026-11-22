@@ -184,6 +184,79 @@ export interface CimsSelectors {
 }
 
 // ---------------------------------------------------------------------------
+// Excel import / export DTOs
+// ---------------------------------------------------------------------------
+
+export interface ExcelHeaderColumn {
+  /** 1-based column index in the worksheet. */
+  index: number
+  /** Column letter (A, B, C, ...). */
+  letter: string
+  /** Header text from row 1. */
+  label: string
+}
+
+export interface ExcelInspectResult {
+  filePath: string
+  sheetNames: string[]
+  selectedSheet: string
+  headers: ExcelHeaderColumn[]
+  detectedMapping: ColumnMapping
+}
+
+export interface ExcelParseOptions {
+  sheetName?: string
+  columnMapping?: ColumnMapping
+  /** Optional `DD/MM/YYYY` (BE) date to fill/override `transactionDate` for all rows. */
+  overrideDate?: string
+}
+
+export interface ExcelParseResult {
+  filePath: string
+  sheetName: string
+  headers: ExcelHeaderColumn[]
+  columnMapping: ColumnMapping
+  rows: PaymentRow[]
+  validations: RowValidationResult[]
+  summary: {
+    totalRows: number
+    validRows: number
+    errorRows: number
+    warningRows: number
+  }
+}
+
+export interface ExcelDialogResult {
+  canceled: boolean
+  filePath?: string
+}
+
+// ---------------------------------------------------------------------------
+// Browser & Automation runtime DTOs
+// ---------------------------------------------------------------------------
+
+export type BrowserConnectionState = 'disconnected' | 'connecting' | 'connected'
+
+export interface BrowserConnectionStatus {
+  state: BrowserConnectionState
+  mode: AppMode
+  currentUrl?: string
+  mockServerUrl?: string
+  errorMessage?: string
+}
+
+export type AutomationLogLevel = 'info' | 'success' | 'warn' | 'error'
+
+export interface AutomationLogEntry {
+  id: string
+  timestamp: string
+  level: AutomationLogLevel
+  rowNumber?: number
+  step?: number
+  message: string
+}
+
+// ---------------------------------------------------------------------------
 // IPC contract
 // ---------------------------------------------------------------------------
 
@@ -195,7 +268,25 @@ export const IPC_CHANNELS = {
   resetSettings: 'settings:reset',
   getSelectors: 'selectors:get',
   saveSelectors: 'selectors:save',
-  resetSelectors: 'selectors:reset'
+  resetSelectors: 'selectors:reset',
+  excelPickFile: 'excel:pick-file',
+  excelInspect: 'excel:inspect',
+  excelParse: 'excel:parse',
+  excelDownloadTemplate: 'excel:download-template',
+  excelExportResults: 'excel:export-results',
+  browserLaunch: 'browser:launch',
+  browserClose: 'browser:close',
+  browserStatus: 'browser:status',
+  browserStatusChanged: 'browser:status-changed',
+  automationStart: 'automation:start',
+  automationPause: 'automation:pause',
+  automationResume: 'automation:resume',
+  automationStop: 'automation:stop',
+  automationRetryFailed: 'automation:retry-failed',
+  automationGetState: 'automation:get-state',
+  automationRowUpdate: 'automation:row-update',
+  automationStateChanged: 'automation:state-changed',
+  automationLog: 'automation:log'
 } as const
 
 export type IpcChannel = (typeof IPC_CHANNELS)[keyof typeof IPC_CHANNELS]
@@ -207,6 +298,8 @@ export interface AppInfo {
   electronVersion: string
   isPackaged: boolean
 }
+
+export type UnsubscribeFn = () => void
 
 /** API exposed on `window.api` by the preload script. */
 export interface CojApi {
@@ -221,5 +314,29 @@ export interface CojApi {
     get(): Promise<CimsSelectors>
     save(selectors: CimsSelectors): Promise<CimsSelectors>
     reset(): Promise<CimsSelectors>
+  }
+  excel: {
+    pickFile(): Promise<ExcelDialogResult>
+    inspect(filePath: string, sheetName?: string): Promise<ExcelInspectResult>
+    parse(filePath: string, options?: ExcelParseOptions): Promise<ExcelParseResult>
+    downloadTemplate(): Promise<ExcelDialogResult>
+    exportResults(rows: PaymentRow[], results: RowRunStatus[]): Promise<ExcelDialogResult>
+  }
+  browser: {
+    launch(): Promise<BrowserConnectionStatus>
+    close(): Promise<BrowserConnectionStatus>
+    getStatus(): Promise<BrowserConnectionStatus>
+    onStatusChanged(listener: (status: BrowserConnectionStatus) => void): UnsubscribeFn
+  }
+  automation: {
+    start(rows: PaymentRow[]): Promise<void>
+    pause(): Promise<void>
+    resume(): Promise<void>
+    stop(): Promise<void>
+    retryFailed(): Promise<void>
+    getState(): Promise<{ runnerState: RunnerState; results: RowRunStatus[] }>
+    onRowUpdate(listener: (status: RowRunStatus) => void): UnsubscribeFn
+    onStateChanged(listener: (state: RunnerState) => void): UnsubscribeFn
+    onLog(listener: (entry: AutomationLogEntry) => void): UnsubscribeFn
   }
 }
