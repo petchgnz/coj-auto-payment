@@ -61,7 +61,7 @@ describe('AutomationRunner E2E (Playwright + Mock CIMS)', () => {
     expect(results).toHaveLength(3)
     for (const r of results) {
       expect(r.state).toBe('success')
-      expect(r.currentStep).toBe(13)
+      expect(r.currentStep).toBe(14)
     }
     expect(results.map((r) => r.actualRefNo)).toEqual(['485', '486', '487'])
 
@@ -73,6 +73,8 @@ describe('AutomationRunner E2E (Playwright + Mock CIMS)', () => {
       refPrefix: 'ค',
       refNo: '485',
       transactionDate: '13/11/2569',
+      ordererId1: '00001',
+      payerId: '00041',
       reportRefNo: '16656',
       totalAmount: 14700
     })
@@ -157,11 +159,11 @@ describe('AutomationRunner E2E (Playwright + Mock CIMS)', () => {
     })
 
     expect(results[0].state).toBe('failed')
-    expect(results[0].currentStep).toBe(5)
+    expect(results[0].currentStep).toBe(6)
     expect(results[0].errorMessage).toContain('99999')
 
     expect(results[1].state).toBe('failed')
-    expect(results[1].currentStep).toBe(5)
+    expect(results[1].currentStep).toBe(6)
     expect(results[1].errorMessage).toContain('88888')
 
     expect(browserService.getMockServer()!.getState().payments).toHaveLength(0)

@@ -56,6 +56,11 @@ describe('Mock CIMS Server (ffn0620 & ffn0421)', () => {
       if (id) expect(payeeHtml).toContain(`id="${id}"`)
     }
 
+    expect(paymentHtml).toContain('class="msgBox"')
+    expect(payeeHtml).toContain('class="msgBox"')
+    expect(paymentHtml).toContain('searchNoticeRunNoRPT')
+    expect(paymentHtml).toContain('value="ผู้รับเงิน"')
+    expect(payeeHtml).toContain('value="ปิด"')
     expect(payeeHtml).toContain('value="14700.00"')
   })
 
@@ -82,7 +87,7 @@ describe('Mock CIMS Server (ffn0620 & ffn0421)', () => {
     })
     expect(saveRes.status).toBe(201)
     const saved = await saveRes.json()
-    expect(saved.payment.paybackRunning).toBe(123826)
+    expect(saved.payment.paybackRunning).toBe(123922)
 
     const second = await (await fetch(`${mock.baseUrl}/api/next-ref?prefix=${encodeURIComponent('ค')}`)).json()
     expect(second.nextRefNo).toBe(486)

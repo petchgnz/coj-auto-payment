@@ -1,7 +1,8 @@
 import { EventEmitter } from 'node:events'
-import type { Page } from 'playwright-core'
+import type { Dialog, Page } from 'playwright-core'
 import {
   AUTOMATION_STEP_LABELS,
+  AUTOMATION_TOTAL_STEPS,
   type AppSettings,
   type AutomationLogEntry,
   type AutomationLogLevel,
@@ -193,7 +194,7 @@ export class AutomationRunner extends EventEmitter {
           currentStep,
           actualRefNo
         })
-        this.log('info', `ขั้นที่ ${step}/13: ${AUTOMATION_STEP_LABELS[step]}`, {
+        this.log('info', `ขั้นที่ ${step}/${AUTOMATION_TOTAL_STEPS}: ${AUTOMATION_STEP_LABELS[step]}`, {
           rowNumber: row.rowNumber,
           step
         })
@@ -207,7 +208,7 @@ export class AutomationRunner extends EventEmitter {
         this.updateRowStatus({
           rowNumber: row.rowNumber,
           state: 'success',
-          currentStep: 13,
+          currentStep: AUTOMATION_TOTAL_STEPS,
           actualRefNo,
           durationMs: Date.now() - startedAt
         })
@@ -292,173 +293,254 @@ export class AutomationRunner extends EventEmitter {
     const { paymentPage: paySel, payeePage: payeeSel, common } = selectors
     const { fixedValues, timeouts, stepDelayMs } = settings
 
-    // Step 1: Select money type (เงินกลาง)
-    await onStep(1)
-    await selectOption(page, paySel.moneyTypeSelect, fixedValues.moneyType, timeouts.elementMs)
-    await this.delayStep(stepDelayMs)
-
-    // Step 2: Select ref prefix (ค) + Tab -> capture auto-running ref number & cross-check
-    await onStep(2)
-    await selectOption(page, paySel.refPrefixSelect, fixedValues.refPrefix, timeouts.elementMs)
-    await page.locator(paySel.refPrefixSelect).press('Tab')
-    await page.waitForFunction(
-      (sel: string) => {
-        const input = document.querySelector<HTMLInputElement>(sel)
-        return Boolean(input && input.value.trim().length > 0)
-      },
-      paySel.refNoInput,
-      { timeout: timeouts.elementMs }
+    const mainDialog = attachDialogTracker(page, (msg) =>
+      this.log('info', `ข้อความแจ้งเตือนจากเบราว์เซอร์: ${msg}`, { rowNumber: row.rowNumber })
     )
-    const actualRefNo = (await page.locator(paySel.refNoInput).inputValue()).trim()
-    onRefCaptured(actualRefNo)
-
-    if (row.expectedRefNo && actualRefNo !== row.expectedRefNo) {
-      throw new RefMismatchError(row.expectedRefNo, actualRefNo)
-    }
-    await this.delayStep(stepDelayMs)
-
-    // Step 3: Fill transaction date
-    await onStep(3)
-    await page.locator(paySel.transactionDateInput).fill(row.transactionDate, {
-      timeout: timeouts.elementMs
-    })
-    await this.delayStep(stepDelayMs)
-
-    // Step 4: Fill report reference number
-    await onStep(4)
-    await page.locator(paySel.reportRefNoInput).fill(row.reportRefNo, {
-      timeout: timeouts.elementMs
-    })
-    await this.delayStep(stepDelayMs)
-
-    // Step 5: Click search -> wait for loading -> check modal error & row count
-    await onStep(5)
-    await page.locator(paySel.reportSearchButton).click({ timeout: timeouts.elementMs })
-    await waitForLoadingToFinish(page, common.loadingIndicator, timeouts.loadingMs)
-
-    const searchError = await dismissModalIfVisible(page, common, 300)
-    if (searchError) {
-      throw new Error(`ระบบแจ้งข้อผิดพลาดขณะค้นหาใบรายงาน: ${searchError}`)
-    }
-
-    const rowCount = await page.locator(paySel.resultTableRows).count()
-    if (rowCount === 0) {
-      throw new Error(`ไม่พบข้อมูลใบรายงานเลขที่ "${row.reportRefNo}"`)
-    }
-    await this.delayStep(stepDelayMs)
-
-    // Step 6: Click save -> handle server modal -> wait for reload & payee button enabled
-    await onStep(6)
-    await page.locator(paySel.saveButton).click({ timeout: timeouts.elementMs })
-    const saveMsg = await waitForAndDismissModal(page, common, timeouts.elementMs)
-    if (saveMsg && !saveMsg.includes('บันทึก')) {
-      throw new Error(`บันทึกข้อมูลไม่สำเร็จ: ${saveMsg}`)
-    }
-    await waitForLoadingToFinish(page, common.loadingIndicator, timeouts.loadingMs)
-    await page.waitForFunction(
-      (sel: string) => {
-        const btn = document.querySelector<HTMLButtonElement>(sel)
-        return Boolean(btn && !btn.disabled)
-      },
-      paySel.payeeButton,
-      { timeout: timeouts.loadingMs }
-    )
-    await this.delayStep(stepDelayMs)
-
-    // Step 7: Click payee button -> wait for ffn0421 popup
-    await onStep(7)
-    const [popup] = await Promise.all([
-      page.waitForEvent('popup', { timeout: timeouts.popupMs }),
-      page.locator(paySel.payeeButton).click({ timeout: timeouts.elementMs })
-    ])
-    await popup.waitForLoadState('domcontentloaded', { timeout: timeouts.navigationMs })
-    await this.delayStep(stepDelayMs)
 
     try {
-      // Step 8: Fill payee full name
-      await onStep(8)
-      await popup.locator(payeeSel.payeeNameInput).fill(row.payeeName, {
+      // Step 1: Select money type (เงินกลาง)
+      await onStep(1)
+      await selectOption(page, paySel.moneyTypeSelect, fixedValues.moneyType, timeouts.elementMs)
+      await this.delayStep(stepDelayMs)
+
+      // Step 2: Select ref prefix (ค) + Tab -> capture auto-running ref number & cross-check
+      await onStep(2)
+      await selectOption(page, paySel.refPrefixSelect, fixedValues.refPrefix, timeouts.elementMs)
+      await page.locator(paySel.refPrefixSelect).press('Tab')
+      await page.waitForFunction(
+        (sel: string) => {
+          const input = document.querySelector<HTMLInputElement>(sel)
+          return Boolean(input && input.value.trim().length > 0)
+        },
+        paySel.refNoInput,
+        { timeout: timeouts.elementMs }
+      )
+      const actualRefNo = (await page.locator(paySel.refNoInput).inputValue()).trim()
+      onRefCaptured(actualRefNo)
+
+      if (row.expectedRefNo && actualRefNo !== row.expectedRefNo) {
+        throw new RefMismatchError(row.expectedRefNo, actualRefNo)
+      }
+      await this.delayStep(stepDelayMs)
+
+      // Step 3: Fill transaction date
+      await onStep(3)
+      await page.locator(paySel.transactionDateInput).fill(row.transactionDate, {
         timeout: timeouts.elementMs
       })
       await this.delayStep(stepDelayMs)
 
-      // Step 9: Check receipt name checkbox
-      await onStep(9)
-      await popup.locator(payeeSel.payeeNameCheckbox).check({ timeout: timeouts.elementMs })
-      const copiedName = (await popup.locator(payeeSel.receiptNameInput).inputValue()).trim()
-      if (!copiedName) {
-        await popup.locator(payeeSel.receiptNameInput).fill(row.payeeName, {
-          timeout: timeouts.elementMs
-        })
-      }
-      await this.delayStep(stepDelayMs)
-
-      // Step 10: Select payment method (โอนเงินเข้าบัญชี) -> wait for bank fields
-      await onStep(10)
-      await selectOption(
-        popup,
-        payeeSel.paymentMethodSelect,
-        fixedValues.paymentMethod,
+      // Step 4: Fill orderer 1 (00001) + Tab -> wait name, and payer (00041) + Tab -> wait name
+      await onStep(4)
+      await fillCodeAndWaitName(
+        page,
+        paySel.ordererId1Input,
+        paySel.ordererName1Input,
+        fixedValues.ordererId1,
         timeouts.elementMs
       )
-      await popup.locator(payeeSel.bankAccountInput).waitFor({
-        state: 'visible',
+      await fillCodeAndWaitName(
+        page,
+        paySel.payerIdInput,
+        paySel.payerNameInput,
+        fixedValues.payerId,
+        timeouts.elementMs
+      )
+      await this.delayStep(stepDelayMs)
+
+      // Step 5: Fill report reference number
+      await onStep(5)
+      await page.locator(paySel.reportRefNoInput).fill(row.reportRefNo, {
         timeout: timeouts.elementMs
       })
       await this.delayStep(stepDelayMs)
 
-      // Step 11: Fill bank account, bank code, and payment date
-      await onStep(11)
-      await popup.locator(payeeSel.bankAccountInput).fill(fixedValues.bankAccountNo, {
-        timeout: timeouts.elementMs
-      })
-      await popup.locator(payeeSel.bankCodeInput).fill(fixedValues.bankCode, {
-        timeout: timeouts.elementMs
-      })
-      await popup.locator(payeeSel.paymentDateInput).fill(row.transactionDate, {
-        timeout: timeouts.elementMs
-      })
+      // Step 6: Click search -> wait for loading -> check modal/dialog error & row count
+      await onStep(6)
+      mainDialog.consumeLastMessage()
+      await page.locator(paySel.reportSearchButton).click({ timeout: timeouts.elementMs })
+      await waitForLoadingToFinish(page, common.loadingIndicator, timeouts.loadingMs)
+
+      // Wait until either a modal/dialog appears or the search table finishes rendering
+      await Promise.race([
+        page.locator(common.serverModal).waitFor({ state: 'visible', timeout: timeouts.loadingMs }),
+        page.locator('#subView table').waitFor({ state: 'visible', timeout: timeouts.loadingMs }),
+        mainDialog.waitForMessage(timeouts.loadingMs)
+      ]).catch(() => {})
+
+      const searchDialogErr = mainDialog.consumeLastMessage()
+      if (searchDialogErr) {
+        throw new Error(`ระบบแจ้งข้อผิดพลาดขณะค้นหาใบรายงาน: ${searchDialogErr}`)
+      }
+
+      const searchError = await dismissModalIfVisible(page, common, 300)
+      if (searchError) {
+        throw new Error(`ระบบแจ้งข้อผิดพลาดขณะค้นหาใบรายงาน: ${searchError}`)
+      }
+
+      const rowCount = await page.locator(paySel.resultTableRows).count()
+      if (rowCount === 0) {
+        throw new Error(`ไม่พบข้อมูลใบรายงานเลขที่ "${row.reportRefNo}"`)
+      }
       await this.delayStep(stepDelayMs)
 
-      // Step 12: Save payee -> dismiss modal -> verify row added -> close popup
-      await onStep(12)
-      await popup.locator(payeeSel.saveButton).click({ timeout: timeouts.elementMs })
-      const payeeSaveMsg = await waitForAndDismissModal(popup, common, timeouts.elementMs)
-      if (payeeSaveMsg && !payeeSaveMsg.includes('บันทึก')) {
-        throw new Error(`บันทึกผู้รับเงินไม่สำเร็จ: ${payeeSaveMsg}`)
+      // Step 7: Click save -> handle server modal or native dialog -> wait for reload & payee button enabled
+      await onStep(7)
+      mainDialog.consumeLastMessage()
+      await page.locator(paySel.saveButton).click({ timeout: timeouts.elementMs })
+      const saveMsg = await waitForModalOrDialog(
+        page,
+        common,
+        mainDialog,
+        timeouts.elementMs
+      )
+      if (saveMsg && !saveMsg.includes('บันทึก')) {
+        throw new Error(`บันทึกข้อมูลไม่สำเร็จ: ${saveMsg}`)
       }
-      await popup.locator(payeeSel.resultTableRows).first().waitFor({
+      await waitForLoadingToFinish(page, common.loadingIndicator, timeouts.loadingMs)
+      await page.waitForFunction(
+        (sel: string) => {
+          const btn = document.querySelector<HTMLButtonElement>(sel)
+          const running = document.querySelector<HTMLInputElement>('#payback_running')
+          const hasRunning = running ? running.value.trim().length > 0 : true
+          return Boolean(btn && !btn.disabled && hasRunning)
+        },
+        paySel.payeeButton,
+        { timeout: timeouts.loadingMs }
+      )
+      await this.delayStep(stepDelayMs)
+
+      // Step 8: Click payee button -> wait for ffn0421 popup
+      await onStep(8)
+      const [popup] = await Promise.all([
+        page.waitForEvent('popup', { timeout: timeouts.popupMs }),
+        page.locator(paySel.payeeButton).click({ timeout: timeouts.elementMs })
+      ])
+      await popup.waitForLoadState('domcontentloaded', { timeout: timeouts.navigationMs })
+      await this.delayStep(stepDelayMs)
+
+      const popupDialog = attachDialogTracker(popup, (msg) =>
+        this.log('info', `ข้อความแจ้งเตือน (หน้าผู้รับเงิน): ${msg}`, { rowNumber: row.rowNumber })
+      )
+
+      try {
+        // Step 9: Fill payee full name
+        await onStep(9)
+        await popup.locator(payeeSel.payeeNameInput).fill(row.payeeName, {
+          timeout: timeouts.elementMs
+        })
+        await this.delayStep(stepDelayMs)
+
+        // Step 10: Check receipt name checkbox
+        await onStep(10)
+        await popup.locator(payeeSel.payeeNameCheckbox).check({ timeout: timeouts.elementMs })
+        const copiedName = (await popup.locator(payeeSel.receiptNameInput).inputValue()).trim()
+        if (!copiedName) {
+          await popup.locator(payeeSel.receiptNameInput).fill(row.payeeName, {
+            timeout: timeouts.elementMs
+          })
+        }
+        await this.delayStep(stepDelayMs)
+
+        // Step 11: Select payment method (โอนเงินเข้าบัญชี) -> wait for bank fields
+        await onStep(11)
+        await selectOption(
+          popup,
+          payeeSel.paymentMethodSelect,
+          fixedValues.paymentMethod,
+          timeouts.elementMs
+        )
+        await popup.locator(payeeSel.bankAccountInput).waitFor({
+          state: 'visible',
+          timeout: timeouts.elementMs
+        })
+        await this.delayStep(stepDelayMs)
+
+        // Step 12: Fill bank account, bank code, and payment date
+        await onStep(12)
+        await popup.locator(payeeSel.bankAccountInput).fill(fixedValues.bankAccountNo, {
+          timeout: timeouts.elementMs
+        })
+        await popup.locator(payeeSel.bankCodeInput).fill(fixedValues.bankCode, {
+          timeout: timeouts.elementMs
+        })
+        await popup.locator(payeeSel.paymentDateInput).fill(row.transactionDate, {
+          timeout: timeouts.elementMs
+        })
+        await this.delayStep(stepDelayMs)
+
+        // Step 13: Save payee -> dismiss modal/dialog -> verify row added -> close popup
+        await onStep(13)
+        popupDialog.consumeLastMessage()
+        await popup.locator(payeeSel.saveButton).click({ timeout: timeouts.elementMs })
+        const payeeSaveMsg = await waitForModalOrDialog(
+          popup,
+          common,
+          popupDialog,
+          timeouts.elementMs
+        )
+        if (payeeSaveMsg && !payeeSaveMsg.includes('บันทึก')) {
+          throw new Error(`บันทึกผู้รับเงินไม่สำเร็จ: ${payeeSaveMsg}`)
+        }
+        await popup.locator(payeeSel.resultTableRows).first().waitFor({
+          state: 'visible',
+          timeout: timeouts.elementMs
+        })
+
+        const closePromise = popup
+          .waitForEvent('close', { timeout: timeouts.elementMs })
+          .catch(() => {})
+        await popup.locator(payeeSel.closeButton).click({ timeout: timeouts.elementMs })
+        await closePromise
+      } catch (error) {
+        if (!popup.isClosed()) {
+          await popup.close().catch(() => {})
+        }
+        throw error
+      } finally {
+        popupDialog.detach()
+      }
+
+      // Step 14: Verify parent payee table updated -> click Add to reset for next row
+      await onStep(14)
+      await page.locator(paySel.payeeTableRows).first().waitFor({
         state: 'visible',
         timeout: timeouts.elementMs
       })
+      await this.delayStep(stepDelayMs)
+      await page.locator(paySel.addButton).click({ timeout: timeouts.elementMs })
+      await this.delayStep(stepDelayMs)
 
-      const closePromise = popup.waitForEvent('close', { timeout: timeouts.elementMs }).catch(() => {})
-      await popup.locator(payeeSel.closeButton).click({ timeout: timeouts.elementMs })
-      await closePromise
-    } catch (error) {
-      if (!popup.isClosed()) {
-        await popup.close().catch(() => {})
-      }
-      throw error
+      return actualRefNo
+    } finally {
+      mainDialog.detach()
     }
-
-    // Step 13: Verify parent payee table updated -> click Add to reset for next row
-    await onStep(13)
-    await page.locator(paySel.payeeTableRows).first().waitFor({
-      state: 'visible',
-      timeout: timeouts.elementMs
-    })
-    await this.delayStep(stepDelayMs)
-    await page.locator(paySel.addButton).click({ timeout: timeouts.elementMs })
-    await this.delayStep(stepDelayMs)
-
-    return actualRefNo
   }
 }
 
 // ---------------------------------------------------------------------------
 // DOM Helpers
 // ---------------------------------------------------------------------------
+
+async function fillCodeAndWaitName(
+  page: Page,
+  idSelector: string,
+  nameSelector: string,
+  code: string,
+  timeout: number
+): Promise<void> {
+  const idInput = page.locator(idSelector)
+  await idInput.fill(code, { timeout })
+  await idInput.press('Tab')
+  await page.waitForFunction(
+    (sel: string) => {
+      const input = document.querySelector<HTMLInputElement>(sel)
+      return Boolean(input && input.value.trim().length > 0)
+    },
+    nameSelector,
+    { timeout }
+  )
+}
 
 async function selectOption(
   page: Page,
@@ -475,6 +557,57 @@ async function selectOption(
   }
 }
 
+interface DialogTracker {
+  consumeLastMessage(): string | null
+  waitForMessage(timeout: number): Promise<string>
+  detach(): void
+}
+
+function attachDialogTracker(page: Page, onDialog: (msg: string) => void): DialogTracker {
+  let lastMessage: string | null = null
+  let waiters: Array<(msg: string) => void> = []
+
+  const handler = (dialog: Dialog): void => {
+    const msg = dialog.message().trim()
+    lastMessage = msg
+    onDialog(msg)
+    const pending = waiters
+    waiters = []
+    for (const resolve of pending) resolve(msg)
+    void dialog.accept().catch(() => {})
+  }
+
+  page.on('dialog', handler)
+
+  return {
+    consumeLastMessage(): string | null {
+      const msg = lastMessage
+      lastMessage = null
+      return msg
+    },
+    waitForMessage(timeout: number): Promise<string> {
+      if (lastMessage !== null) {
+        return Promise.resolve(lastMessage)
+      }
+      return new Promise<string>((resolve, reject) => {
+        const timer = setTimeout(() => {
+          waiters = waiters.filter((w) => w !== wrappedResolve)
+          reject(new Error('Dialog wait timeout'))
+        }, timeout)
+        const wrappedResolve = (msg: string): void => {
+          clearTimeout(timer)
+          resolve(msg)
+        }
+        waiters.push(wrappedResolve)
+      })
+    },
+    detach(): void {
+      page.off('dialog', handler)
+      waiters = []
+    }
+  }
+}
+
 async function waitForLoadingToFinish(
   page: Page,
   loadingSelector: string,
@@ -482,8 +615,28 @@ async function waitForLoadingToFinish(
 ): Promise<void> {
   const indicator = page.locator(loadingSelector)
   // Give the page a brief tick to show the loading indicator if it is async
-  await indicator.waitFor({ state: 'visible', timeout: 250 }).catch(() => {})
+  await indicator.waitFor({ state: 'visible', timeout: 500 }).catch(() => {})
   await indicator.waitFor({ state: 'hidden', timeout })
+}
+
+async function waitForModalOrDialog(
+  page: Page,
+  common: CimsSelectors['common'],
+  dialogTracker: DialogTracker,
+  timeout: number
+): Promise<string> {
+  const existingDialog = dialogTracker.consumeLastMessage()
+  if (existingDialog) return existingDialog
+
+  const winner = await Promise.race([
+    waitForAndDismissModal(page, common, timeout).then((msg) => ({ kind: 'modal' as const, msg })),
+    dialogTracker.waitForMessage(timeout).then((msg) => ({ kind: 'dialog' as const, msg }))
+  ])
+
+  if (winner.kind === 'dialog') {
+    dialogTracker.consumeLastMessage()
+  }
+  return winner.msg
 }
 
 async function waitForAndDismissModal(

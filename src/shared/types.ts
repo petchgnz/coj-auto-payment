@@ -9,22 +9,23 @@
 // ---------------------------------------------------------------------------
 
 /** Total number of steps the runner performs per payment row (see docs/software-planning.md §2.3). */
-export const AUTOMATION_TOTAL_STEPS = 13
+export const AUTOMATION_TOTAL_STEPS = 14
 
 export const AUTOMATION_STEP_LABELS: Readonly<Record<number, string>> = {
   1: 'เลือกประเภทเงิน',
   2: 'เลือกคำนำหน้าเลขที่อ้างอิงและตรวจเลขรัน',
   3: 'กรอกวันที่ทำรายการ',
-  4: 'กรอกเลขที่อ้างอิงใบรายงาน',
-  5: 'ค้นหาใบรายงาน',
-  6: 'จัดเก็บรายการสั่งจ่าย',
-  7: 'เปิดหน้าผู้รับเงิน',
-  8: 'กรอกชื่อ-สกุลผู้รับเงิน',
-  9: 'ติ๊กชื่อผู้รับเงิน',
-  10: 'เลือกประเภทการจ่ายเงิน',
-  11: 'กรอกข้อมูลบัญชีและวันที่จ่าย',
-  12: 'จัดเก็บผู้รับเงินและปิดหน้าต่าง',
-  13: 'กดเพิ่มเพื่อเตรียมรายการถัดไป'
+  4: 'กรอกผู้สั่งจ่ายเงินคนที่ 1 และผู้จ่ายเงิน/ผู้ทำรายการ',
+  5: 'กรอกเลขที่อ้างอิงใบรายงาน',
+  6: 'ค้นหาใบรายงาน',
+  7: 'จัดเก็บรายการสั่งจ่าย',
+  8: 'เปิดหน้าผู้รับเงิน',
+  9: 'กรอกชื่อ-สกุลผู้รับเงิน',
+  10: 'ติ๊กชื่อผู้รับเงิน',
+  11: 'เลือกประเภทการจ่ายเงิน',
+  12: 'กรอกข้อมูลบัญชีและวันที่จ่าย',
+  13: 'จัดเก็บผู้รับเงินและปิดหน้าต่าง',
+  14: 'กดเพิ่มเพื่อเตรียมรายการถัดไป'
 }
 
 // ---------------------------------------------------------------------------
@@ -96,6 +97,10 @@ export interface FixedValues {
   moneyType: string
   /** `เลขที่อ้างอิง` prefix option label. */
   refPrefix: string
+  /** `ผู้สั่งจ่ายเงินคนที่ 1` officer ID. */
+  ordererId1: string
+  /** `ผู้จ่ายเงิน/ผู้ทำรายการ` officer ID. */
+  payerId: string
   /** `ประเภทการจ่ายเงิน` option label. */
   paymentMethod: string
   /** `เลขที่บัญชีธนาคาร`. */
@@ -143,6 +148,10 @@ export interface PaymentPageSelectors {
   refNoInput: string
   refYearInput: string
   transactionDateInput: string
+  ordererId1Input: string
+  ordererName1Input: string
+  payerIdInput: string
+  payerNameInput: string
   reportRefNoInput: string
   reportRefYearInput: string
   reportSearchButton: string

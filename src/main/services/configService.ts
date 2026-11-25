@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   fixedValues: {
     moneyType: 'เงินกลาง',
     refPrefix: 'ค',
+    ordererId1: '00001',
+    payerId: '00041',
     paymentMethod: 'โอนเงินเข้าบัญชี',
     bankAccountNo: 'nktb',
     bankCode: '5'

@@ -200,6 +200,38 @@ export function SettingsModal({
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-600">
+                    ผู้สั่งจ่ายเงินคนที่ 1 (Fixed)
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.fixedValues.ordererId1}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        fixedValues: { ...draft.fixedValues, ordererId1: e.target.value }
+                      })
+                    }
+                    className="w-full rounded border border-slate-300 px-2.5 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    ผู้จ่ายเงิน/ผู้ทำรายการ (Fixed)
+                  </label>
+                  <input
+                    type="text"
+                    value={draft.fixedValues.payerId}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        fixedValues: { ...draft.fixedValues, payerId: e.target.value }
+                      })
+                    }
+                    className="w-full rounded border border-slate-300 px-2.5 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
                     ประเภทการจ่ายเงิน (Fixed)
                   </label>
                   <input
@@ -304,6 +336,81 @@ export function SettingsModal({
                     max={65535}
                     value={draft.mockPort}
                     onChange={(e) => setDraft({ ...draft, mockPort: Number(e.target.value) })}
+                    className="w-full rounded border border-slate-300 px-2.5 py-1.5"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 border-t border-slate-100 pt-3 md:grid-cols-4">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Timeout ช่องกรอก (ms)
+                  </label>
+                  <input
+                    type="number"
+                    min={1000}
+                    step={1000}
+                    value={draft.timeouts.elementMs}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        timeouts: { ...draft.timeouts, elementMs: Number(e.target.value) }
+                      })
+                    }
+                    className="w-full rounded border border-slate-300 px-2.5 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Timeout Loading (ms)
+                  </label>
+                  <input
+                    type="number"
+                    min={1000}
+                    step={1000}
+                    value={draft.timeouts.loadingMs}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        timeouts: { ...draft.timeouts, loadingMs: Number(e.target.value) }
+                      })
+                    }
+                    className="w-full rounded border border-slate-300 px-2.5 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Timeout Popup (ms)
+                  </label>
+                  <input
+                    type="number"
+                    min={1000}
+                    step={1000}
+                    value={draft.timeouts.popupMs}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        timeouts: { ...draft.timeouts, popupMs: Number(e.target.value) }
+                      })
+                    }
+                    className="w-full rounded border border-slate-300 px-2.5 py-1.5"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-slate-600">
+                    Timeout โหลดหน้า (ms)
+                  </label>
+                  <input
+                    type="number"
+                    min={1000}
+                    step={1000}
+                    value={draft.timeouts.navigationMs}
+                    onChange={(e) =>
+                      setDraft({
+                        ...draft,
+                        timeouts: { ...draft.timeouts, navigationMs: Number(e.target.value) }
+                      })
+                    }
                     className="w-full rounded border border-slate-300 px-2.5 py-1.5"
                   />
                 </div>
