@@ -1,0 +1,36 @@
+appId: th.coj.cims.payment-automation
+productName: CIMS Payment-List Automation
+directories:
+  output: release
+  buildResources: build
+files:
+  - out/**/*
+  - package.json
+# Shipped outside app.asar so the app can read defaults at runtime
+# (see src/main/index.ts -> resourcesRoot).
+extraResources:
+  - from: config
+    to: config
+    filter:
+      - '**/*.json'
+  - from: templates
+    to: templates
+    filter:
+      - '**/*.xlsx'
+asarUnpack:
+  - node_modules/playwright-core/**
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+    - target: portable
+      arch:
+        - x64
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  artifactName: ${productName}-Setup-${version}.${ext}
+portable:
+  artifactName: ${productName}-Portable-${version}.${ext}

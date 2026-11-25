@@ -1,0 +1,44 @@
+{
+  "version": 2,
+  "common": {
+    "loadingIndicator": "#subView b:has-text(\"Loading\")",
+    "serverModal": ".msgBox",
+    "serverModalMessage": ".msgBox .msgBoxContent",
+    "serverModalOkButton": ".msgBox .msgBoxButtons input"
+  },
+  "paymentPage": {
+    "urlPattern": "ffn0620.php",
+    "moneyTypeSelect": "#pay_type",
+    "refPrefixSelect": "#ref_title",
+    "refNoInput": "#ref_id",
+    "refYearInput": "#ref_yy",
+    "transactionDateInput": "#pay_date",
+    "ordererId1Input": "#mng_id",
+    "ordererName1Input": "#mng_name",
+    "payerIdInput": "#usermng_id",
+    "payerNameInput": "#usermng_name",
+    "reportRefNoInput": "#run_no",
+    "reportRefYearInput": "#run_yy",
+    "reportSearchButton": "input[onclick*=\"searchNoticeRunNoRPT\"]",
+    "resultTableRows": "#subView tbody tr.item-row",
+    "saveButton": "#btnSave",
+    "payeeButton": "#check_btn[value=\"ผู้รับเงิน\"]",
+    "addButton": "#Save",
+    "payeeTableRows": "#payee_items tbody tr.payee-row"
+  },
+  "payeePage": {
+    "urlPattern": "ffn0421.php",
+    "payeeNameInput": "#pay_name",
+    "payeeNameCheckbox": "#chkDiss",
+    "receiptNameInput": "#rcv_name",
+    "paymentMethodSelect": "#payback_rcv_type",
+    "bankAccountInput": "#book_account",
+    "bankCodeInput": "#bank_id",
+    "branchInput": "#bankbranch",
+    "paymentDateInput": "#rcv_date",
+    "amountInput": "#payback_rcv_amt",
+    "saveButton": "#SaveAlle3",
+    "closeButton": "input[value=\"ปิด\"]",
+    "resultTableRows": ".panesT table tbody tr.receipt-row"
+  }
+}

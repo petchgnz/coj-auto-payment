@@ -1,0 +1,40 @@
+{
+  "name": "coj-payment-automation",
+  "productName": "CIMS Payment-List Automation",
+  "version": "0.1.0",
+  "description": "Windows desktop app for automating CIMS payment-list (ffn0620 / ffn0421) entries from .xlsx input",
+  "private": true,
+  "main": "./out/main/index.js",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "build": "electron-vite build",
+    "preview": "electron-vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --passWithNoTests",
+    "mock:cims": "node --experimental-strip-types mock-cims/cli.mjs",
+    "package:dir": "electron-vite build && electron-builder --dir",
+    "package:win": "electron-vite build && electron-builder --win",
+    "dev:all": "concurrently -k -n MOCK,ELECTRON -c blue,green \"npm:mock:cims\" \"npm:dev\""
+  },
+  "dependencies": {
+    "exceljs": "^4.4.0",
+    "playwright-core": "^1.65.1",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^22.15.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "concurrently": "^10.0.7",
+    "electron": "^45.4.1",
+    "electron-builder": "^26.18.0",
+    "electron-vite": "^6.0.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~5.9.3",
+    "vite": "^8.3.8",
+    "vitest": "^5.1.1"
+  }
+}
