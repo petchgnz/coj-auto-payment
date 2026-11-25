@@ -88,23 +88,10 @@ export function ExcelImportPanel({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`rounded-lg border p-4 shadow-sm transition ${
-        dragging
-          ? 'border-2 border-dashed border-blue-500 bg-blue-50/70'
-          : 'border-slate-200 bg-white'
-      }`}
+      className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h2 className="text-sm font-bold text-slate-800">1. นำเข้าข้อมูลจากไฟล์ Excel (.xlsx)</h2>
-          <p className="text-xs text-slate-500">
-            {dragging
-              ? 'ปล่อยไฟล์ .xlsx ที่นี่เพื่อนำเข้าข้อมูล...'
-              : filePath
-                ? `ไฟล์ที่เลือก: ${filePath}`
-                : 'ลากไฟล์ .xlsx มาวางที่นี่ หรือกดปุ่ม "เลือกไฟล์ .xlsx"'}
-          </p>
-        </div>
+        <h2 className="text-sm font-bold text-slate-800">1. นำเข้าข้อมูลจากไฟล์ Excel (.xlsx)</h2>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -125,6 +112,52 @@ export function ExcelImportPanel({
           </button>
         </div>
       </div>
+
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={onPickFile}
+        className={`mt-3 flex w-full flex-col items-center justify-center rounded-lg border-2 border-dashed text-center transition ${
+          filePath ? 'px-4 py-3' : 'px-4 py-6'
+        } ${
+          dragging
+            ? 'border-blue-500 bg-blue-50 text-blue-700'
+            : 'border-slate-300 bg-slate-50/70 text-slate-600 hover:border-blue-400 hover:bg-blue-50/40'
+        } disabled:cursor-not-allowed disabled:opacity-60`}
+      >
+        <svg
+          className={`mb-1.5 h-7 w-7 ${dragging ? 'text-blue-600' : 'text-slate-400'}`}
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={1.6}
+          aria-hidden="true"
+        >
+          <path
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            d="M3 16.5v2.25A2.25 2.25 0 0 0 5.25 21h13.5A2.25 2.25 0 0 0 21 18.75V16.5m-13.5-9L12 3m0 0 4.5 4.5M12 3v13.5"
+          />
+        </svg>
+
+        {dragging ? (
+          <p className="text-sm font-semibold text-blue-700">ปล่อยไฟล์ .xlsx ที่นี่เพื่อนำเข้าข้อมูล</p>
+        ) : filePath ? (
+          <>
+            <p className="text-xs font-semibold text-slate-700">ไฟล์ปัจจุบัน: {filePath}</p>
+            <p className="mt-0.5 text-[11px] text-slate-500">
+              ลากไฟล์ .xlsx ใหม่มาวางในกล่องนี้ หรือคลิกเพื่อเปลี่ยนไฟล์
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="text-sm font-medium text-slate-700">
+              ลากไฟล์ .xlsx มาวางในกล่องนี้ หรือคลิกเพื่อเลือกไฟล์
+            </p>
+            <p className="mt-0.5 text-xs text-slate-500">รองรับไฟล์ Microsoft Excel (.xlsx)</p>
+          </>
+        )}
+      </button>
 
       {filePath && (
         <div className="mt-3 space-y-3 border-t border-slate-100 pt-3">
