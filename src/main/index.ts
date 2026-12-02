@@ -170,22 +170,30 @@ function registerIpcHandlers(
 
   // -- Browser --------------------------------------------------------------
   ipcMain.handle(IPC_CHANNELS.browserLaunch, async () => {
-    const settings = await configService.getSettings()
-    return browserService.launch(settings)
+    const [settings, selectors] = await Promise.all([
+      configService.getSettings(),
+      configService.getSelectors()
+    ])
+    return browserService.launch(settings, {
+      workPageUrlPattern: selectors.paymentPage.urlPattern
+    })
   })
   ipcMain.handle(IPC_CHANNELS.browserClose, () => browserService.close())
   ipcMain.handle(IPC_CHANNELS.browserStatus, () => browserService.getStatus())
 
   // -- Automation -----------------------------------------------------------
   const getRunConfig = async () => {
-    const page = browserService.getActivePage()
-    if (!page) {
-      throw new Error('ยังไม่ได้เปิดหน้าต่าง Chrome กรุณากด "เปิด Chrome เพื่อ Login" ก่อนเริ่มทำงาน')
-    }
     const [settings, selectors] = await Promise.all([
       configService.getSettings(),
       configService.getSelectors()
     ])
+    // CIMS opens ffn0620 in a popup window from its menu, so find the right
+    // window among all open pages instead of assuming the first tab.
+    const page = await browserService.resolveWorkPage({
+      urlPattern: selectors.paymentPage.urlPattern,
+      readySelector: selectors.paymentPage.moneyTypeSelect,
+      timeoutMs: settings.timeouts.elementMs
+    })
     return { page, settings, selectors }
   }
 

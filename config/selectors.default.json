@@ -20,11 +20,13 @@
     "reportRefNoInput": "#run_no",
     "reportRefYearInput": "#run_yy",
     "reportSearchButton": "input[onclick*=\"searchNoticeRunNoRPT\"]",
-    "resultTableRows": "#subView tbody tr.item-row",
+    "resultTableRows": "#subView tr[id^=\"dRow\"]",
+    "totalAmountInput": "#sum_fee",
+    "cashAmountInput": "#sum_cash",
     "saveButton": "#btnSave",
-    "payeeButton": "#check_btn[value=\"ผู้รับเงิน\"]",
+    "payeeButton": "input[onclick*=\"ffn0421\"]",
     "addButton": "#Save",
-    "payeeTableRows": "#payee_items tbody tr.payee-row"
+    "payeeTableRows": "table:has(> tbody > tr.headb:has-text(\"จ่ายเงินให้แก่\")) > tbody > tr[class^=\"row_\"]:not(:has-text(\"ยังไม่มีข้อมูล\"))"
   },
   "payeePage": {
     "urlPattern": "ffn0421.php",
@@ -38,7 +40,7 @@
     "paymentDateInput": "#rcv_date",
     "amountInput": "#payback_rcv_amt",
     "saveButton": "#SaveAlle3",
-    "closeButton": "input[value=\"ปิด\"]",
-    "resultTableRows": ".panesT table tbody tr.receipt-row"
+    "closeButton": "input[value*=\"ปิด\"]",
+    "resultTableRows": ".panesT table tbody tr:has(td):not(:has-text(\"ยังไม่มีข้อมูล\")):not(.headb)"
   }
 }

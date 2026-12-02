@@ -121,6 +121,20 @@ export function ConnectionBar({
         </div>
       </div>
 
+      {isConnected && (
+        <p
+          className={`mt-2 rounded px-3 py-1.5 text-xs ${
+            browserStatus.workPageUrl
+              ? 'bg-emerald-50 text-emerald-700'
+              : 'bg-amber-50 text-amber-800'
+          }`}
+        >
+          {browserStatus.workPageUrl
+            ? `✓ พบหน้าสั่งจ่ายแล้ว: ${browserStatus.workPageUrl}`
+            : '⚠ ยังไม่พบหน้าสั่งจ่าย (ffn0620) — กรุณา Login แล้วกดเมนูสั่งจ่ายในหน้าต่าง Chrome ก่อนกดเริ่มทำงาน'}
+        </p>
+      )}
+
       {browserStatus.errorMessage && (
         <p className="mt-2 rounded bg-red-50 px-3 py-1.5 text-xs text-red-700">
           {browserStatus.errorMessage}
