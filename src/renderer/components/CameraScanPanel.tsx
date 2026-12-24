@@ -46,11 +46,18 @@ export function CameraScanPanel({
   onOpenMasterList,
   onConfirmRow
 }: CameraScanPanelProps): React.JSX.Element {
+  const panelRef = useRef<HTMLElement | null>(null)
   const videoRef = useRef<HTMLVideoElement | null>(null)
   const [cameraReady, setCameraReady] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [scanError, setScanError] = useState<string | null>(null)
   const [review, setReview] = useState<ReviewDraft | null>(null)
+
+  const focusPanel = useCallback(() => {
+    requestAnimationFrame(() => {
+      panelRef.current?.focus({ preventScroll: true })
+    })
+  }, [])
 
   const handleScan = useCallback(async () => {
     if (disabled || scanning || !cameraReady || !videoRef.current) return
@@ -71,6 +78,7 @@ export function CameraScanPanel({
         candidates,
         durationMs: ocr.durationMs
       })
+      focusPanel()
     } catch (err) {
       if (err instanceof Error) {
         setScanError(err.message)
@@ -99,7 +107,8 @@ export function CameraScanPanel({
     setScanError(null)
     onConfirmRow({ reportRefNo, payeeName })
     setReview(null)
-  }, [disabled, onConfirmRow, review])
+    focusPanel()
+  }, [disabled, focusPanel, onConfirmRow, review])
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent): void => {
@@ -137,7 +146,11 @@ export function CameraScanPanel({
   }, [existingRows, review?.payeeName])
 
   return (
-    <section className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
+    <section
+      ref={panelRef}
+      tabIndex={-1}
+      className="space-y-4 rounded-lg border border-slate-200 bg-white p-4 shadow-sm outline-none"
+    >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
         <div>
           <h2 className="text-sm font-bold text-slate-800">
@@ -329,7 +342,10 @@ export function CameraScanPanel({
                           <button
                             key={c.entry.id}
                             type="button"
-                            onClick={() => setReview({ ...review, payeeName: c.entry.fullName })}
+                            onClick={() => {
+                              setReview({ ...review, payeeName: c.entry.fullName })
+                              focusPanel()
+                            }}
                             className={`rounded border px-2 py-1 text-[11px] transition ${
                               active
                                 ? 'border-emerald-600 bg-emerald-50 font-semibold text-emerald-900'
