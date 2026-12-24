@@ -25,7 +25,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
     loadingMs: 30_000,
     popupMs: 15_000
   },
-  refMismatchPolicy: 'stop-queue'
+  refMismatchPolicy: 'stop-queue',
+  cameraScan: {
+    deviceId: '',
+    outerGuide: { x: 0.05, y: 0.12, width: 0.9, height: 0.24 },
+    reportRefRoi: { x: 0.08, y: 0.15, width: 0.28, height: 0.18 },
+    payeeNameRoi: { x: 0.4, y: 0.15, width: 0.52, height: 0.18 },
+    thresholdOffset: 0
+  }
 }
 
 export interface ConfigServiceOptions {
@@ -122,7 +129,23 @@ function mergeSettings(partial: Partial<AppSettings>): AppSettings {
     ...DEFAULT_SETTINGS,
     ...partial,
     fixedValues: { ...DEFAULT_SETTINGS.fixedValues, ...partial.fixedValues },
-    timeouts: { ...DEFAULT_SETTINGS.timeouts, ...partial.timeouts }
+    timeouts: { ...DEFAULT_SETTINGS.timeouts, ...partial.timeouts },
+    cameraScan: {
+      ...DEFAULT_SETTINGS.cameraScan,
+      ...partial.cameraScan,
+      outerGuide: {
+        ...DEFAULT_SETTINGS.cameraScan.outerGuide,
+        ...partial.cameraScan?.outerGuide
+      },
+      reportRefRoi: {
+        ...DEFAULT_SETTINGS.cameraScan.reportRefRoi,
+        ...partial.cameraScan?.reportRefRoi
+      },
+      payeeNameRoi: {
+        ...DEFAULT_SETTINGS.cameraScan.payeeNameRoi,
+        ...partial.cameraScan?.payeeNameRoi
+      }
+    }
   }
 }
 
@@ -155,6 +178,28 @@ function validateSettings(settings: AppSettings): void {
   for (const [key, value] of Object.entries(settings.fixedValues)) {
     if (typeof value !== 'string' || value.trim() === '') errors.push(`fixedValues.${key} ต้องไม่ว่าง`)
   }
+  const { cameraScan } = settings
+  for (const rectKey of ['outerGuide', 'reportRefRoi', 'payeeNameRoi'] as const) {
+    const rect = cameraScan[rectKey]
+    if (
+      !isUnitNumber(rect.x) ||
+      !isUnitNumber(rect.y) ||
+      !isUnitNumber(rect.width) ||
+      !isUnitNumber(rect.height) ||
+      rect.width <= 0 ||
+      rect.height <= 0
+    ) {
+      errors.push(`cameraScan.${rectKey} ต้องมีพิกัดอยู่ในช่วง 0..1`)
+    }
+  }
+  if (
+    typeof cameraScan.thresholdOffset !== 'number' ||
+    !Number.isFinite(cameraScan.thresholdOffset) ||
+    cameraScan.thresholdOffset < -100 ||
+    cameraScan.thresholdOffset > 100
+  ) {
+    errors.push('cameraScan.thresholdOffset ต้องอยู่ระหว่าง -100 ถึง 100')
+  }
   if (errors.length > 0) throw new Error(`การตั้งค่าไม่ถูกต้อง: ${errors.join(', ')}`)
 }
 
@@ -182,4 +227,8 @@ function isHttpUrl(value: string): boolean {
 
 function isNonNegativeNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0
+}
+
+function isUnitNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1
 }

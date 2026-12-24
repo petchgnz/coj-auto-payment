@@ -17,6 +17,19 @@ extraResources:
     to: templates
     filter:
       - '**/*.xlsx'
+  - from: resources/tessdata
+    to: tessdata
+    filter:
+      - '*.traineddata'
+  - from: node_modules/tesseract.js/dist
+    to: ocr
+    filter:
+      - 'worker.min.js'
+  - from: node_modules/tesseract.js-core
+    to: ocr
+    filter:
+      - 'tesseract-core-simd-lstm.wasm.js'
+      - 'tesseract-core-lstm.wasm.js'
 asarUnpack:
   - node_modules/playwright-core/**
 win:

@@ -120,6 +120,41 @@ export interface TimeoutSettings {
   popupMs: number
 }
 
+/** Normalized rectangle (`0..1`) relative to the video frame dimensions. */
+export interface NormalizedRect {
+  x: number
+  y: number
+  width: number
+  height: number
+}
+
+export interface CameraScanSettings {
+  /** Preferred `MediaDeviceInfo.deviceId` (empty = browser default camera). */
+  deviceId: string
+  /** Outer horizontal guide frame shown on the camera preview. */
+  outerGuide: NormalizedRect
+  /** Sub-box ROI 1: `เลขที่อ้างอิงใบรายงาน` (digits 0-9). */
+  reportRefRoi: NormalizedRect
+  /** Sub-box ROI 2: `ชื่อ-สกุลผู้รับเงิน` (Thai text). */
+  payeeNameRoi: NormalizedRect
+  /** Brightness/threshold adjustment offset (-60..60) for preprocessing. */
+  thresholdOffset: number
+}
+
+export interface MasterPayeeEntry {
+  id: string
+  fullName: string
+  updatedAt: string
+}
+
+export interface MasterListImportResult {
+  canceled: boolean
+  filePath?: string
+  addedCount: number
+  totalCount: number
+  entries: MasterPayeeEntry[]
+}
+
 export interface AppSettings {
   mode: AppMode
   /** URL of the real CIMS `ffn0620` page. */
@@ -134,6 +169,7 @@ export interface AppSettings {
   stepDelayMs: number
   timeouts: TimeoutSettings
   refMismatchPolicy: RefMismatchPolicy
+  cameraScan: CameraScanSettings
 }
 
 // ---------------------------------------------------------------------------
@@ -287,6 +323,11 @@ export const IPC_CHANNELS = {
   excelParse: 'excel:parse',
   excelDownloadTemplate: 'excel:download-template',
   excelExportResults: 'excel:export-results',
+  excelExportPaymentList: 'excel:export-payment-list',
+  masterListGet: 'master-list:get',
+  masterListSave: 'master-list:save',
+  masterListImportFile: 'master-list:import-file',
+  masterListAddFromText: 'master-list:add-from-text',
   browserLaunch: 'browser:launch',
   browserClose: 'browser:close',
   browserStatus: 'browser:status',
@@ -335,6 +376,13 @@ export interface CojApi {
     parse(filePath: string, options?: ExcelParseOptions): Promise<ExcelParseResult>
     downloadTemplate(): Promise<ExcelDialogResult>
     exportResults(rows: PaymentRow[], results: RowRunStatus[]): Promise<ExcelDialogResult>
+    exportPaymentList(rows: PaymentRow[]): Promise<ExcelDialogResult>
+  }
+  masterList: {
+    get(): Promise<MasterPayeeEntry[]>
+    save(entries: MasterPayeeEntry[]): Promise<MasterPayeeEntry[]>
+    importFile(): Promise<MasterListImportResult>
+    addFromText(rawText: string): Promise<MasterListImportResult>
   }
   browser: {
     launch(): Promise<BrowserConnectionStatus>

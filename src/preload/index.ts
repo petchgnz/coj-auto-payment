@@ -7,6 +7,7 @@ import {
   type CimsSelectors,
   type CojApi,
   type ExcelParseOptions,
+  type MasterPayeeEntry,
   type PaymentRow,
   type RowRunStatus,
   type RunnerState,
@@ -43,7 +44,17 @@ const api: CojApi = {
       ipcRenderer.invoke(IPC_CHANNELS.excelParse, filePath, options),
     downloadTemplate: () => ipcRenderer.invoke(IPC_CHANNELS.excelDownloadTemplate),
     exportResults: (rows: PaymentRow[], results: RowRunStatus[]) =>
-      ipcRenderer.invoke(IPC_CHANNELS.excelExportResults, rows, results)
+      ipcRenderer.invoke(IPC_CHANNELS.excelExportResults, rows, results),
+    exportPaymentList: (rows: PaymentRow[]) =>
+      ipcRenderer.invoke(IPC_CHANNELS.excelExportPaymentList, rows)
+  },
+  masterList: {
+    get: () => ipcRenderer.invoke(IPC_CHANNELS.masterListGet),
+    save: (entries: MasterPayeeEntry[]) =>
+      ipcRenderer.invoke(IPC_CHANNELS.masterListSave, entries),
+    importFile: () => ipcRenderer.invoke(IPC_CHANNELS.masterListImportFile),
+    addFromText: (rawText: string) =>
+      ipcRenderer.invoke(IPC_CHANNELS.masterListAddFromText, rawText)
   },
   browser: {
     launch: () => ipcRenderer.invoke(IPC_CHANNELS.browserLaunch),

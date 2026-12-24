@@ -1,5 +1,6 @@
-import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import { join } from 'node:path'
+import { app, BrowserWindow, dialog, ipcMain, net, protocol, session, shell } from 'electron'
+import { basename, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import {
   IPC_CHANNELS,
   type AppInfo,
@@ -9,6 +10,8 @@ import {
   type CimsSelectors,
   type ExcelDialogResult,
   type ExcelParseOptions,
+  type MasterListImportResult,
+  type MasterPayeeEntry,
   type PaymentRow,
   type RowRunStatus,
   type RunnerState
@@ -17,11 +20,13 @@ import { AutomationRunner } from './services/automationRunner'
 import { BrowserService } from './services/browserService'
 import { ConfigService } from './services/configService'
 import {
+  exportPaymentList,
   exportResults,
   generateTemplate,
   inspectWorkbook,
   parseWorkbook
 } from './services/excelService'
+import { MasterListService } from './services/masterListService'
 
 /**
  * Root for bundled read-only resources (config/, templates/).
@@ -29,6 +34,49 @@ import {
  */
 function getResourcesRoot(): string {
   return app.isPackaged ? process.resourcesPath : app.getAppPath()
+}
+
+// Register custom offline protocol for Tesseract worker, WASM core, and .traineddata files
+// so OCR works 100% offline under `sandbox: true` without touching external CDNs.
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'local-ocr',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true
+    }
+  }
+])
+
+function registerOfflineOcrProtocol(): void {
+  protocol.handle('local-ocr', (request) => {
+    const url = new URL(request.url)
+    const fileName = basename(url.pathname)
+    if (!fileName || fileName.includes('..')) {
+      return new Response('Forbidden', { status: 403 })
+    }
+
+    let filePath: string
+    if (url.hostname === 'tessdata') {
+      filePath = app.isPackaged
+        ? join(process.resourcesPath, 'tessdata', fileName)
+        : join(app.getAppPath(), 'resources', 'tessdata', fileName)
+    } else if (url.hostname === 'ocr') {
+      if (app.isPackaged) {
+        filePath = join(process.resourcesPath, 'ocr', fileName)
+      } else if (fileName.startsWith('worker')) {
+        filePath = join(app.getAppPath(), 'node_modules', 'tesseract.js', 'dist', fileName)
+      } else {
+        filePath = join(app.getAppPath(), 'node_modules', 'tesseract.js-core', fileName)
+      }
+    } else {
+      return new Response('Not Found', { status: 404 })
+    }
+
+    return net.fetch(pathToFileURL(filePath).toString())
+  })
 }
 
 function createMainWindow(): BrowserWindow {
@@ -78,6 +126,7 @@ function broadcastToWindows(channel: string, payload: unknown): void {
 
 function registerIpcHandlers(
   configService: ConfigService,
+  masterListService: MasterListService,
   browserService: BrowserService,
   automationRunner: AutomationRunner
 ): void {
@@ -168,6 +217,58 @@ function registerIpcHandlers(
     }
   )
 
+  ipcMain.handle(
+    IPC_CHANNELS.excelExportPaymentList,
+    async (_event, rows: PaymentRow[]): Promise<ExcelDialogResult> => {
+      const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+      const options: Electron.SaveDialogOptions = {
+        title: 'ส่งออกตารางรายการสั่งจ่าย (.xlsx)',
+        defaultPath: 'payment-list-scanned.xlsx',
+        filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+      }
+      const result = win
+        ? await dialog.showSaveDialog(win, options)
+        : await dialog.showSaveDialog(options)
+      if (result.canceled || !result.filePath) {
+        return { canceled: true }
+      }
+      await exportPaymentList(rows, result.filePath)
+      return { canceled: false, filePath: result.filePath }
+    }
+  )
+
+  // -- Master List ----------------------------------------------------------
+  ipcMain.handle(IPC_CHANNELS.masterListGet, () => masterListService.getAll())
+  ipcMain.handle(IPC_CHANNELS.masterListSave, (_event, entries: MasterPayeeEntry[]) =>
+    masterListService.saveAll(entries)
+  )
+  ipcMain.handle(
+    IPC_CHANNELS.masterListAddFromText,
+    (_event, rawText: string): Promise<MasterListImportResult> =>
+      masterListService.addFromText(rawText)
+  )
+  ipcMain.handle(IPC_CHANNELS.masterListImportFile, async (): Promise<MasterListImportResult> => {
+    const win = BrowserWindow.getFocusedWindow() ?? BrowserWindow.getAllWindows()[0]
+    const options: Electron.OpenDialogOptions = {
+      title: 'นำเข้าฐานรายชื่อผู้รับเงิน (.xlsx / .csv)',
+      filters: [{ name: 'Spreadsheet / CSV', extensions: ['xlsx', 'csv', 'txt'] }],
+      properties: ['openFile']
+    }
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
+    if (result.canceled || result.filePaths.length === 0) {
+      const existing = await masterListService.getAll()
+      return {
+        canceled: true,
+        addedCount: 0,
+        totalCount: existing.length,
+        entries: existing
+      }
+    }
+    return masterListService.importFromFile(result.filePaths[0])
+  })
+
   // -- Browser --------------------------------------------------------------
   ipcMain.handle(IPC_CHANNELS.browserLaunch, async () => {
     const [settings, selectors] = await Promise.all([
@@ -228,12 +329,23 @@ automationRunner.on('log', (entry: AutomationLogEntry) => {
 })
 
 app.whenReady().then(() => {
-  const configService = new ConfigService({
-    defaultSelectorsPath: join(getResourcesRoot(), 'config', 'selectors.default.json'),
-    userDataDir: app.getPath('userData')
+  registerOfflineOcrProtocol()
+
+  session.defaultSession.setPermissionCheckHandler((_webContents, permission) => {
+    return permission === 'media'
+  })
+  session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback) => {
+    callback(permission === 'media')
   })
 
-  registerIpcHandlers(configService, browserService, automationRunner)
+  const userDataDir = app.getPath('userData')
+  const configService = new ConfigService({
+    defaultSelectorsPath: join(getResourcesRoot(), 'config', 'selectors.default.json'),
+    userDataDir
+  })
+  const masterListService = new MasterListService(userDataDir)
+
+  registerIpcHandlers(configService, masterListService, browserService, automationRunner)
   createMainWindow()
 
   app.on('activate', () => {
