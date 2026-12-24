@@ -72,7 +72,17 @@ export function CameraScanPanel({
         durationMs: ocr.durationMs
       })
     } catch (err) {
-      setScanError(err instanceof Error ? err.message : String(err))
+      if (err instanceof Error) {
+        setScanError(err.message)
+      } else if (err && typeof err === 'object' && 'message' in err) {
+        setScanError(String((err as { message: unknown }).message))
+      } else {
+        setScanError(
+          err === undefined
+            ? 'เกิดข้อผิดพลาดระหว่างเริ่มระบบ OCR (Worker ไม่สามารถโหลดได้)'
+            : String(err)
+        )
+      }
     } finally {
       setScanning(false)
     }

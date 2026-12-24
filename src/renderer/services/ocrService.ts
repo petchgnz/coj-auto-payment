@@ -7,20 +7,47 @@ export interface OcrScanResult {
   durationMs: number
 }
 
-const OFFLINE_WORKER_OPTIONS = {
-  workerPath: 'local-ocr://ocr/worker.min.js',
+const BASE_OFFLINE_OPTIONS = {
   corePath: 'local-ocr://ocr/',
   langPath: 'local-ocr://tessdata',
-  gzip: false
+  gzip: false,
+  workerBlobURL: false
 } as const
 
+let workerBlobUrlPromise: Promise<string> | null = null
 let digitWorkerPromise: Promise<Worker> | null = null
 let thaiWorkerPromise: Promise<Worker> | null = null
+
+/**
+ * Fetches `worker.min.js` from the offline `local-ocr://` protocol and wraps it in a
+ * same-origin `blob:` URL so Chromium allows `new Worker(...)` from `http://` or `file://`.
+ */
+async function getWorkerBlobUrl(): Promise<string> {
+  if (!workerBlobUrlPromise) {
+    workerBlobUrlPromise = (async () => {
+      const response = await fetch('local-ocr://ocr/worker.min.js')
+      if (!response.ok) {
+        throw new Error(`โหลดไฟล์ OCR worker ไม่สำเร็จ (HTTP ${response.status})`)
+      }
+      const scriptText = await response.text()
+      const blob = new Blob([scriptText], { type: 'application/javascript' })
+      return URL.createObjectURL(blob)
+    })().catch((err) => {
+      workerBlobUrlPromise = null
+      throw err
+    })
+  }
+  return workerBlobUrlPromise
+}
 
 async function getDigitWorker(): Promise<Worker> {
   if (!digitWorkerPromise) {
     digitWorkerPromise = (async () => {
-      const worker = await createWorker('eng', 1, OFFLINE_WORKER_OPTIONS)
+      const workerPath = await getWorkerBlobUrl()
+      const worker = await createWorker('eng', 1, {
+        ...BASE_OFFLINE_OPTIONS,
+        workerPath
+      })
       await worker.setParameters({
         tessedit_char_whitelist: '0123456789',
         tessedit_pageseg_mode: PSM.SINGLE_LINE
@@ -37,7 +64,11 @@ async function getDigitWorker(): Promise<Worker> {
 async function getThaiWorker(): Promise<Worker> {
   if (!thaiWorkerPromise) {
     thaiWorkerPromise = (async () => {
-      const worker = await createWorker('tha', 1, OFFLINE_WORKER_OPTIONS)
+      const workerPath = await getWorkerBlobUrl()
+      const worker = await createWorker('tha', 1, {
+        ...BASE_OFFLINE_OPTIONS,
+        workerPath
+      })
       await worker.setParameters({
         tessedit_pageseg_mode: PSM.SINGLE_BLOCK
       })
