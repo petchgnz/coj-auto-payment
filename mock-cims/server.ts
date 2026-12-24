@@ -73,6 +73,8 @@ export interface MockCimsServerInstance {
   port: number
   baseUrl: string
   paymentPageUrl: string
+  /** Main menu page that opens ffn0620 in a popup window (like real CIMS). */
+  menuPageUrl: string
   close(): Promise<void>
   reset(initialRefNo?: number): void
   getState(): MockCimsState
@@ -236,6 +238,27 @@ const TOP_MENU_HTML = `
     <span class="user-info">ผู้ใช้ระบบ : นางสาวชุติมา โรจนมาน [ศาลแขวงธนบุรี - Mock]</span>
   </div>
 `
+
+function renderMenuPageHtml(): string {
+  return `<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <title>CIMS เมนูหลัก [ศาลแขวงธนบุรี - Mock]</title>
+  <style>${COMMON_STYLES}
+    .menu-box { margin: 24px auto; max-width: 420px; background: #fff; border: 1px solid #9ab4ce; padding: 16px 20px; }
+    .menu-box a { display: block; padding: 6px 0; color: #1565c0; font-weight: bold; }
+  </style>
+</head>
+<body>
+  ${TOP_MENU_HTML}
+  <div class="menu-box">
+    <div class="hint-blue">เมนูหลัก (Mock) — หน้าสั่งจ่ายจะเปิดเป็นหน้าต่างใหม่เหมือนระบบจริง</div>
+    <a href="#" id="menu-ffn0620" onclick="window.open('/cims/ffn0620.php', 'ffn0620', 'width=1200,height=800'); return false;">รายการสั่งจ่ายเงิน (ffn0620)</a>
+  </div>
+</body>
+</html>`
+}
 
 function renderPaymentPageHtml(loadingDelayMs: number): string {
   const defaultDate = getTodayThaiDate()
@@ -488,25 +511,23 @@ function renderPaymentPageHtml(loadingDelayMs: number): string {
       </table>
 
       <div class="form-row" style="margin-top: 8px;">
-        <input type="button" id="check_btn" name="check_btn" value="ผู้รับเงิน" class="btnSearch" onclick="openPayeePopup();" disabled />
+        <input type="button" id="check_btn" name="check_btn" value="ผู้รับเงิน" class="btnSearch" onclick="openPayeePopup('ffn0421');" disabled />
       </div>
 
-      <table id="payee_items">
-        <thead>
-          <tr>
-            <th>จ่ายเงินให้แก่</th>
-            <th>สิ่งที่ตรวจรับ</th>
-            <th>เลขที่</th>
-            <th>วันที่ออกบัตร</th>
-            <th>วันที่หมดอายุ</th>
-            <th>*วันที่จ่าย/โอน/รับเช็ค</th>
-            <th>ประเภทการจ่ายเงิน</th>
-            <th class="text-right">จำนวนเงิน</th>
-            <th>ผู้บันทึก/แก้ไข</th>
-          </tr>
-        </thead>
+      <table class="payee-table">
         <tbody>
-          <tr class="empty-row"><td colspan="9" class="text-center">ยังไม่มีข้อมูล</td></tr>
+          <tr class="headb">
+            <td>จ่ายเงินให้แก่</td>
+            <td>สิ่งที่ตรวจรับ</td>
+            <td>เลขที่</td>
+            <td>วันที่ออกบัตร</td>
+            <td>วันที่หมดอายุ</td>
+            <td>*วันที่จ่าย/โอน/รับเช็ค</td>
+            <td>ประเภทการจ่ายเงิน</td>
+            <td class="text-right">จำนวนเงิน</td>
+            <td>ผู้บันทึก/แก้ไข</td>
+          </tr>
+          <tr class="row_even"><td colspan="9" class="text-center">ยังไม่มีข้อมูล</td></tr>
         </tbody>
       </table>
     </div>
@@ -625,7 +646,7 @@ function renderPaymentPageHtml(loadingDelayMs: number): string {
       const totalReceived = items.reduce((sum, item) => sum + item.receivedAmount, 0);
       currentTotalAmount = items.reduce((sum, item) => sum + item.payAmount, 0);
       const rowsHtml = items.map((item, idx) =>
-        '<tr class="item-row">' +
+        '<tr class="' + (idx % 2 === 0 ? 'row_odd' : 'row_even') + '" id="dRow[' + idx + ']">' +
           '<td>' + item.seq + '</td>' +
           '<td class="text-center"><input type="checkbox" id="sel[' + idx + ']" name="sel[' + idx + ']" value="1" checked /></td>' +
           '<td></td>' +
@@ -645,7 +666,7 @@ function renderPaymentPageHtml(loadingDelayMs: number): string {
       el('sum_feex').value = String(items.length);
       el('sum_feey').value = totalReceived.toFixed(2);
       el('sum_fee').value = currentTotalAmount.toFixed(2);
-      el('sum_cash').value = currentTotalAmount.toFixed(2);
+      el('sum_cash').value = '';
     }
 
     async function searchNoticeRunNoRPT() {
@@ -697,8 +718,9 @@ function renderPaymentPageHtml(loadingDelayMs: number): string {
         return false;
       }
       const savedRunning = data.payment.paybackRunning;
-      openMsgBox('บันทึกข้อมูลแล้ว', async () => {
-        await loadForm(savedRunning);
+      // Simulate real CIMS full-page refresh after saving
+      openMsgBox('บันทึกข้อมูลแล้ว', () => {
+        window.location.href = '/cims/ffn0620.php?payback_running=' + savedRunning;
       });
       return false;
     }
@@ -720,8 +742,10 @@ function renderPaymentPageHtml(loadingDelayMs: number): string {
         getPayeeBtn().disabled = true;
         el('saved_meta').textContent = 'หน่วยงานที่บันทึก ผู้บันทึก วันที่บันทึก หน่วยงานที่แก้ไข ผู้แก้ไข วันที่แก้ไข';
         renderItems([]);
-        el('payee_items').querySelector('tbody').innerHTML =
-          '<tr class="empty-row"><td colspan="9" class="text-center">ยังไม่มีข้อมูล</td></tr>';
+        const payeeTbody = document.querySelector('.payee-table tbody');
+        const payeeHeader = payeeTbody.querySelector('tr.headb').outerHTML;
+        payeeTbody.innerHTML = payeeHeader +
+          '<tr class="row_even"><td colspan="9" class="text-center">ยังไม่มีข้อมูล</td></tr>';
         history.replaceState(null, '', '/cims/ffn0620.php');
         return;
       }
@@ -735,14 +759,31 @@ function renderPaymentPageHtml(loadingDelayMs: number): string {
       const res = await fetch('/api/payments/' + encodeURIComponent(paybackRunning));
       if (!res.ok) return;
       const data = await res.json();
-      const payees = (data.payment && data.payment.payees) || [];
-      const tbody = el('payee_items').querySelector('tbody');
+      const payment = data.payment;
+      if (payment) {
+        if (el('sum_fee').value === '0.00' && payment.totalAmount) {
+          el('sum_fee').value = Number(payment.totalAmount).toFixed(2);
+        }
+        if (payment.refNo && !el('ref_id').value) el('ref_id').value = payment.refNo;
+        if (payment.transactionDate) el('pay_date').value = payment.transactionDate;
+        if (payment.reportRefNo && !el('run_no').value) {
+          el('run_no').value = payment.reportRefNo;
+          const rptRes = await fetch('/api/reports/' + encodeURIComponent(payment.reportRefNo));
+          if (rptRes.ok) {
+            const rptData = await rptRes.json();
+            renderItems(rptData.items || []);
+          }
+        }
+      }
+      const payees = (payment && payment.payees) || [];
+      const tbody = document.querySelector('.payee-table tbody');
+      const headerRow = tbody.querySelector('tr.headb').outerHTML;
       if (!payees.length) {
-        tbody.innerHTML = '<tr class="empty-row"><td colspan="9" class="text-center">ยังไม่มีข้อมูล</td></tr>';
+        tbody.innerHTML = headerRow + '<tr class="row_even"><td colspan="9" class="text-center">ยังไม่มีข้อมูล</td></tr>';
         return;
       }
-      tbody.innerHTML = payees.map((p) =>
-        '<tr class="payee-row">' +
+      tbody.innerHTML = headerRow + payees.map((p, idx) =>
+        '<tr class="' + (idx % 2 === 0 ? 'row_odd' : 'row_even') + '">' +
           '<td>' + p.payeeName + '</td>' +
           '<td>' + (p.rcvCard || '') + '</td>' +
           '<td>' + (p.cardNo || '') + '</td>' +
@@ -756,12 +797,18 @@ function renderPaymentPageHtml(loadingDelayMs: number): string {
       ).join('');
     }
 
-    function openPayeePopup() {
+    function openPayeePopup(_page) {
       const running = el('payback_running').value;
       if (!running) return;
       const url = '/cims/ffn0421.php?payback_running=' + encodeURIComponent(running) +
         '&run_id=830107&pay_flag=2&rcv_amt=' + encodeURIComponent(el('sum_fee').value);
       window.open(url, 'ffn0421', 'width=1020,height=680');
+    }
+
+    // Restore state when navigated to ?payback_running=... (after save refresh)
+    const initialRunning = new URLSearchParams(window.location.search).get('payback_running');
+    if (initialRunning && Number(initialRunning) > 0) {
+      void loadForm(Number(initialRunning));
     }
   </script>
 </body>
@@ -1000,8 +1047,8 @@ function renderPayeePageHtml(paybackRunning: string, rcvAmt: string): string {
         tbody.innerHTML = '<tr class="empty-row"><td colspan="11" class="text-center">***** ยังไม่มีข้อมูล *****</td></tr>';
         return;
       }
-      tbody.innerHTML = payees.map((p) =>
-        '<tr class="receipt-row">' +
+      tbody.innerHTML = payees.map((p, idx) =>
+        '<tr class="' + (idx % 2 === 0 ? 'row_odd' : 'row_even') + '">' +
           '<td class="text-center">✗</td>' +
           '<td class="text-center">✎</td>' +
           '<td>' + p.payeeName + '</td>' +
@@ -1088,6 +1135,11 @@ export async function startMockCimsServer(
       // -- HTML Pages -------------------------------------------------------
       if (method === 'GET' && (pathname === '/' || pathname === '/cims/ffn0620.php')) {
         sendHtml(res, renderPaymentPageHtml(loadingDelayMs))
+        return
+      }
+
+      if (method === 'GET' && (pathname === '/cims/menu.php' || pathname === '/cims/main.php')) {
+        sendHtml(res, renderMenuPageHtml())
         return
       }
 
@@ -1247,6 +1299,7 @@ export async function startMockCimsServer(
     port: actualPort,
     baseUrl,
     paymentPageUrl: `${baseUrl}/cims/ffn0620.php`,
+    menuPageUrl: `${baseUrl}/cims/menu.php`,
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.close((err) => (err ? reject(err) : resolve()))

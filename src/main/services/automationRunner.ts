@@ -361,10 +361,11 @@ export class AutomationRunner extends EventEmitter {
       await page.locator(paySel.reportSearchButton).click({ timeout: timeouts.elementMs })
       await waitForLoadingToFinish(page, common.loadingIndicator, timeouts.loadingMs)
 
-      // Wait until either a modal/dialog appears or the search table finishes rendering
+      // Wait until result rows appear, an empty-result message renders, or a modal/dialog pops up
       await Promise.race([
+        page.locator(paySel.resultTableRows).first().waitFor({ state: 'visible', timeout: timeouts.loadingMs }),
+        page.locator('#subView:has-text("ไม่พบข้อมูล")').waitFor({ state: 'visible', timeout: timeouts.loadingMs }),
         page.locator(common.serverModal).waitFor({ state: 'visible', timeout: timeouts.loadingMs }),
-        page.locator('#subView table').waitFor({ state: 'visible', timeout: timeouts.loadingMs }),
         mainDialog.waitForMessage(timeouts.loadingMs)
       ]).catch(() => {})
 
@@ -382,6 +383,29 @@ export class AutomationRunner extends EventEmitter {
       if (rowCount === 0) {
         throw new Error(`ไม่พบข้อมูลใบรายงานเลขที่ "${row.reportRefNo}"`)
       }
+
+      // Copy "รวมทั้งสิ้น" (#sum_fee) into "เงินสดรวม" (#sum_cash) below the save button.
+      // Real CIMS computes #sum_fee asynchronously (~2.2s via calSum), so wait briefly for > 0.
+      const totalLocator = page.locator(paySel.totalAmountInput).first()
+      await totalLocator.waitFor({ state: 'visible', timeout: timeouts.elementMs })
+      await page
+        .waitForFunction(
+          (sel: string) => {
+            const el = document.querySelector<HTMLInputElement>(sel)
+            if (!el) return false
+            const num = Number.parseFloat(el.value.replace(/,/g, '').trim())
+            return Number.isFinite(num) && num > 0
+          },
+          paySel.totalAmountInput,
+          { timeout: Math.min(timeouts.elementMs, 4000) }
+        )
+        .catch(() => {})
+      const totalAmountVal = (await totalLocator.inputValue()).trim()
+      if (totalAmountVal) {
+        const cashLocator = page.locator(paySel.cashAmountInput).first()
+        await cashLocator.scrollIntoViewIfNeeded({ timeout: timeouts.elementMs }).catch(() => {})
+        await cashLocator.fill(totalAmountVal, { timeout: timeouts.elementMs })
+      }
       await this.delayStep(stepDelayMs)
 
       // Step 7: Click save -> handle server modal or native dialog -> wait for reload & payee button enabled
@@ -397,24 +421,22 @@ export class AutomationRunner extends EventEmitter {
       if (saveMsg && !saveMsg.includes('บันทึก')) {
         throw new Error(`บันทึกข้อมูลไม่สำเร็จ: ${saveMsg}`)
       }
-      await waitForLoadingToFinish(page, common.loadingIndicator, timeouts.loadingMs)
-      await page.waitForFunction(
-        (sel: string) => {
-          const btn = document.querySelector<HTMLButtonElement>(sel)
-          const running = document.querySelector<HTMLInputElement>('#payback_running')
-          const hasRunning = running ? running.value.trim().length > 0 : true
-          return Boolean(btn && !btn.disabled && hasRunning)
-        },
+      await waitForPayeeButtonReady(
+        page,
         paySel.payeeButton,
-        { timeout: timeouts.loadingMs }
+        paySel.resultTableRows,
+        common.loadingIndicator,
+        timeouts.loadingMs
       )
       await this.delayStep(stepDelayMs)
 
       // Step 8: Click payee button -> wait for ffn0421 popup
       await onStep(8)
+      const payeeBtn = page.locator(paySel.payeeButton).first()
+      await payeeBtn.scrollIntoViewIfNeeded({ timeout: timeouts.elementMs }).catch(() => {})
       const [popup] = await Promise.all([
         page.waitForEvent('popup', { timeout: timeouts.popupMs }),
-        page.locator(paySel.payeeButton).click({ timeout: timeouts.elementMs })
+        payeeBtn.click({ timeout: timeouts.elementMs })
       ])
       await popup.waitForLoadState('domcontentloaded', { timeout: timeouts.navigationMs })
       await this.delayStep(stepDelayMs)
@@ -479,19 +501,25 @@ export class AutomationRunner extends EventEmitter {
           popupDialog,
           timeouts.elementMs
         )
-        if (payeeSaveMsg && !payeeSaveMsg.includes('บันทึก')) {
+        if (payeeSaveMsg && !payeeSaveMsg.includes('บันทึก') && !payeeSaveMsg.includes('จัดเก็บ')) {
           throw new Error(`บันทึกผู้รับเงินไม่สำเร็จ: ${payeeSaveMsg}`)
         }
+        await popup.waitForLoadState('domcontentloaded', { timeout: timeouts.navigationMs }).catch(() => {})
         await popup.locator(payeeSel.resultTableRows).first().waitFor({
           state: 'visible',
           timeout: timeouts.elementMs
         })
 
+        const closeBtn = popup.locator(payeeSel.closeButton).first()
+        await closeBtn.scrollIntoViewIfNeeded({ timeout: timeouts.elementMs }).catch(() => {})
         const closePromise = popup
-          .waitForEvent('close', { timeout: timeouts.elementMs })
+          .waitForEvent('close', { timeout: Math.min(timeouts.elementMs, 3000) })
           .catch(() => {})
-        await popup.locator(payeeSel.closeButton).click({ timeout: timeouts.elementMs })
+        await closeBtn.click({ timeout: timeouts.elementMs }).catch(() => {})
         await closePromise
+        if (!popup.isClosed()) {
+          await popup.close().catch(() => {})
+        }
       } catch (error) {
         if (!popup.isClosed()) {
           await popup.close().catch(() => {})
@@ -606,6 +634,41 @@ function attachDialogTracker(page: Page, onDialog: (msg: string) => void): Dialo
       waiters = []
     }
   }
+}
+
+async function waitForPayeeButtonReady(
+  page: Page,
+  payeeButtonSelector: string,
+  resultTableRowsSelector: string,
+  loadingSelector: string,
+  timeoutMs: number
+): Promise<void> {
+  const deadline = Date.now() + timeoutMs
+  while (Date.now() < deadline) {
+    try {
+      await page.waitForLoadState('domcontentloaded', {
+        timeout: Math.max(500, deadline - Date.now())
+      })
+      await waitForLoadingToFinish(page, loadingSelector, Math.max(500, deadline - Date.now()))
+
+      const btn = page.locator(payeeButtonSelector).first()
+      // Real CIMS loads #subView (which contains #run_id[0] needed by payeeButton's onclick)
+      // asynchronously via setTimeout("loadSub()", 1000) after page reload.
+      const subRowsReady = await page.locator(resultTableRowsSelector).first().isVisible()
+      if (subRowsReady && (await btn.isVisible()) && (await btn.isEnabled())) {
+        const runningLocator = page.locator('#payback_running').first()
+        const hasRunningField = (await runningLocator.count()) > 0
+        const runningVal = hasRunningField ? (await runningLocator.inputValue()).trim() : 'ok'
+        if (runningVal.length > 0) return
+      }
+    } catch {
+      // Ignore transient navigation/context-destroyed errors while the page refreshes
+    }
+    await new Promise((r) => setTimeout(r, 150))
+  }
+  throw new Error(
+    `ไม่พบปุ่มผู้รับเงิน (${payeeButtonSelector}) หรือปุ่มยังไม่พร้อมใช้งานหลังบันทึกข้อมูล`
+  )
 }
 
 async function waitForLoadingToFinish(

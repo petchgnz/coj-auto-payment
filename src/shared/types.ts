@@ -17,7 +17,7 @@ export const AUTOMATION_STEP_LABELS: Readonly<Record<number, string>> = {
   3: 'กรอกวันที่ทำรายการ',
   4: 'กรอกผู้สั่งจ่ายเงินคนที่ 1 และผู้จ่ายเงิน/ผู้ทำรายการ',
   5: 'กรอกเลขที่อ้างอิงใบรายงาน',
-  6: 'ค้นหาใบรายงาน',
+  6: 'ค้นหาใบรายงานและกรอกยอดเงินสดรวม',
   7: 'จัดเก็บรายการสั่งจ่าย',
   8: 'เปิดหน้าผู้รับเงิน',
   9: 'กรอกชื่อ-สกุลผู้รับเงิน',
@@ -156,6 +156,8 @@ export interface PaymentPageSelectors {
   reportRefYearInput: string
   reportSearchButton: string
   resultTableRows: string
+  totalAmountInput: string
+  cashAmountInput: string
   saveButton: string
   payeeButton: string
   addButton: string
@@ -250,6 +252,8 @@ export interface BrowserConnectionStatus {
   state: BrowserConnectionState
   mode: AppMode
   currentUrl?: string
+  /** URL of the detected CIMS payment page (ffn0620), which may be a popup window. */
+  workPageUrl?: string
   mockServerUrl?: string
   errorMessage?: string
 }
