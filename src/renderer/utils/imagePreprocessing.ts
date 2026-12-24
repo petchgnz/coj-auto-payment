@@ -40,9 +40,22 @@ export function captureAndPreprocessRois(
 ): CapturedRoiPair {
   const frameCanvas = captureVideoFrame(video)
   return {
-    reportRef: cropAndPreprocessRect(frameCanvas, settings.reportRefRoi, settings.thresholdOffset),
-    payeeName: cropAndPreprocessRect(frameCanvas, settings.payeeNameRoi, settings.thresholdOffset)
+    reportRef: cropAndPreprocessRect(frameCanvas, settings.reportRefRoi, settings.thresholdOffset, {
+      dilate: true,
+      trimWhitespace: true
+    }),
+    payeeName: cropAndPreprocessRect(frameCanvas, settings.payeeNameRoi, settings.thresholdOffset, {
+      dilate: false,
+      trimWhitespace: true
+    })
   }
+}
+
+export interface PreprocessOptions {
+  /** Thicken dark strokes by 1px to bridge gaps in thin handwritten pen strokes. */
+  dilate?: boolean
+  /** Trim excess blank white margins around ink and add clean 20px padding. */
+  trimWhitespace?: boolean
 }
 
 /**
@@ -52,15 +65,16 @@ export function captureAndPreprocessRois(
 export function cropAndPreprocessRect(
   sourceCanvas: HTMLCanvasElement,
   rect: NormalizedRect,
-  thresholdOffset = 0
+  thresholdOffset = 0,
+  options: PreprocessOptions = {}
 ): PreprocessedRoi {
   const sx = Math.max(0, Math.round(rect.x * sourceCanvas.width))
   const sy = Math.max(0, Math.round(rect.y * sourceCanvas.height))
   const sw = Math.max(8, Math.min(sourceCanvas.width - sx, Math.round(rect.width * sourceCanvas.width)))
   const sh = Math.max(8, Math.min(sourceCanvas.height - sy, Math.round(rect.height * sourceCanvas.height)))
 
-  // Upscale small crops slightly (2x up to 1600px wide) to help Tesseract on small fonts.
-  const scale = sw < 600 ? 2 : 1
+  // Upscale small crops (2x up to 1600px wide) to help Tesseract on small fonts/handwriting.
+  const scale = sw < 800 ? 2 : 1
   const outW = sw * scale
   const outH = sh * scale
 
@@ -83,13 +97,20 @@ export function cropAndPreprocessRect(
 
   const imgData = procCtx.getImageData(0, 0, outW, outH)
   applyAdaptiveThreshold(imgData.data, outW, outH, thresholdOffset)
+  if (options.dilate) {
+    dilateDarkPixels(imgData.data, outW, outH)
+  }
   procCtx.putImageData(imgData, 0, 0)
 
+  const finalCanvas = options.trimWhitespace
+    ? trimAndPadCanvas(procCanvas, imgData.data, outW, outH, 20)
+    : procCanvas
+
   return {
-    previewDataUrl: procCanvas.toDataURL('image/png'),
+    previewDataUrl: finalCanvas.toDataURL('image/png'),
     rawDataUrl,
-    width: outW,
-    height: outH
+    width: finalCanvas.width,
+    height: finalCanvas.height
   }
 }
 
@@ -147,4 +168,77 @@ export function applyAdaptiveThreshold(
     data[i + 2] = val
     data[i + 3] = 255
   }
+}
+
+/**
+ * Expands dark (0) pixels by 1px (4-connected) to thicken thin handwritten strokes.
+ */
+function dilateDarkPixels(data: Uint8ClampedArray, width: number, height: number): void {
+  const isDark = new Uint8Array(width * height)
+  for (let p = 0, i = 0; p < isDark.length; p++, i += 4) {
+    isDark[p] = data[i] < 128 ? 1 : 0
+  }
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const p = y * width + x
+      if (isDark[p]) continue
+      const hasDarkNeighbor =
+        (x > 0 && isDark[p - 1]) ||
+        (x < width - 1 && isDark[p + 1]) ||
+        (y > 0 && isDark[p - width]) ||
+        (y < height - 1 && isDark[p + width])
+      if (hasDarkNeighbor) {
+        const i = p * 4
+        data[i] = 0
+        data[i + 1] = 0
+        data[i + 2] = 0
+      }
+    }
+  }
+}
+
+/**
+ * Trims excess white margins around dark ink pixels and adds uniform white padding.
+ */
+function trimAndPadCanvas(
+  source: HTMLCanvasElement,
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+  padding: number
+): HTMLCanvasElement {
+  let minX = width
+  let minY = height
+  let maxX = -1
+  let maxY = -1
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4
+      if (data[i] < 128) {
+        if (x < minX) minX = x
+        if (x > maxX) maxX = x
+        if (y < minY) minY = y
+        if (y > maxY) maxY = y
+      }
+    }
+  }
+
+  if (maxX < minX || maxY < minY) {
+    return source
+  }
+
+  const inkW = maxX - minX + 1
+  const inkH = maxY - minY + 1
+  const padded = document.createElement('canvas')
+  padded.width = inkW + padding * 2
+  padded.height = inkH + padding * 2
+  const ctx = padded.getContext('2d')
+  if (!ctx) return source
+
+  ctx.fillStyle = '#ffffff'
+  ctx.fillRect(0, 0, padded.width, padded.height)
+  ctx.drawImage(source, minX, minY, inkW, inkH, padding, padding, inkW, inkH)
+  return padded
 }

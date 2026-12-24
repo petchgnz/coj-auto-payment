@@ -49,8 +49,9 @@ async function getDigitWorker(): Promise<Worker> {
         workerPath
       })
       await worker.setParameters({
-        tessedit_char_whitelist: '0123456789',
-        tessedit_pageseg_mode: PSM.SINGLE_LINE
+        tessedit_char_whitelist: '0123456789/ Il|',
+        tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+        user_defined_dpi: '300'
       })
       return worker
     })().catch((err) => {
@@ -99,7 +100,7 @@ export async function recognizeRoiPair(
   ])
 
   const rawReportRefText = digitRes.data.text.trim()
-  const reportRefNo = rawReportRefText.replace(/\D+/g, '')
+  const reportRefNo = extractReportRefNo(rawReportRefText)
   const payeeText = thaiRes.data.text.replace(/\s+/g, ' ').trim()
 
   return {
@@ -108,6 +109,17 @@ export async function recognizeRoiPair(
     payeeText,
     durationMs: Math.round(performance.now() - started)
   }
+}
+
+/**
+ * Extracts only the report reference digits before `/` (e.g. `1257 / 2569` -> `1257`),
+ * or before a space-separated trailing BE year (`1257 2569` -> `1257`).
+ */
+export function extractReportRefNo(rawText: string): string {
+  const beforeSlash = rawText.split('/')[0]?.trim() ?? ''
+  const spaceBeforeYear = beforeSlash.match(/^([0-9Il|]+)\s+25\d{2}$/)
+  const target = spaceBeforeYear ? spaceBeforeYear[1] : beforeSlash
+  return target.replace(/[Il|]/g, '1').replace(/\D+/g, '')
 }
 
 /**
