@@ -28,8 +28,7 @@ extraResources:
   - from: node_modules/tesseract.js-core
     to: ocr
     filter:
-      - 'tesseract-core-simd-lstm.wasm.js'
-      - 'tesseract-core-lstm.wasm.js'
+      - 'tesseract-core-*.wasm.js'
 asarUnpack:
   - node_modules/playwright-core/**
 win:
