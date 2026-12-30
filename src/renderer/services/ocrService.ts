@@ -8,7 +8,7 @@ export interface OcrScanResult {
 }
 
 const BASE_OFFLINE_OPTIONS = {
-  corePath: 'local-ocr://ocr/',
+  corePath: 'local-ocr://ocr/tesseract-core-simd-lstm.wasm.js',
   langPath: 'local-ocr://tessdata',
   gzip: false,
   workerBlobURL: false
